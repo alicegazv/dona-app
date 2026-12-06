@@ -134,7 +134,7 @@ class Inicio extends StatelessWidget {
             Semantics(
               button: true,
               label: 'Meu perfil',
-              child: GestureDetector(onTap: () => Navigator.of(context).push(rota(const MeuPerfil())), child: Avatar(foto: Fotos.marli, iniciais: 'MS', tamanho: 52)),
+              child: GestureDetector(onTap: () => Navigator.of(context).push(rota(const MeuPerfil())), child: MeuAvatar(tamanho: 52)),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -147,8 +147,6 @@ class Inicio extends StatelessWidget {
                 ]),
               ]),
             ),
-            BotaoIcone(Icons.accessibility_new_rounded, rotulo: 'Acessibilidade', cor: HH.primTexto, fundo: HH.primClara, onTap: () => Navigator.of(context).push(rota(const Acessibilidade()))),
-            const SizedBox(width: 8),
             BotaoIcone(Icons.volume_up_outlined, rotulo: 'Ouvir esta tela', onTap: () => Voz.falar(context,
                 'Olá, ${st.primeiroNome}. Confiança nível ${st.nivel}, ${st.pontos} pontos. Você tem ${st.horasLivres} horas livres, 1 combinado e economizou ${reaisCurto(st.economizado)}. Seu caminho para o crédito: passo 2 de 3, ensaiar a parcela.')),
           ]),
@@ -162,7 +160,7 @@ class Inicio extends StatelessWidget {
             _Atalho(Icons.school_outlined, 'Cursos', () => Navigator.of(context).push(rota(const Cursos()))),
           ]),
           const SizedBox(height: 24),
-          Secao('Seu caminho para o crédito', acao: 'Abrir', onAcao: () => Navigator.of(context).push(rota(const CreditoJusto()))),
+          const Secao('Seu caminho para o crédito'),
           const SizedBox(height: 8),
           Cartao(
             onTap: () => Navigator.of(context).push(rota(const CreditoJusto())),

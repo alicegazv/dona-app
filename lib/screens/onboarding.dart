@@ -33,7 +33,7 @@ class BoasVindas extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999), boxShadow: [BoxShadow(color: Colors.black.withAlpha(25), blurRadius: 12)]),
-                    child: Row(children: [Avatar(foto: Fotos.marli, iniciais: 'MS', tamanho: 32), const SizedBox(width: 8), const Tag('Doces'), const SizedBox(width: 8)]),
+                    child: Row(children: [MeuAvatar(tamanho: 32), const SizedBox(width: 8), const Tag('Doces'), const SizedBox(width: 8)]),
                   ),
                 ),
                 Positioned(
@@ -364,7 +364,24 @@ class _SuaEmpresaState extends State<SuaEmpresa> {
         Cartao(
           cor: HH.primClara,
           child: Row(children: [
-            Avatar(foto: Fotos.marli, iniciais: 'MS', tamanho: 52),
+            Semantics(
+              button: true,
+              label: 'Trocar foto de perfil',
+              child: GestureDetector(
+                onTap: () async {
+                  final f = await EscolherFoto.abrir(context, titulo: 'Foto de perfil');
+                  if (f != null && context.mounted) {
+                    final st = AppScope.read(context);
+                    st.fotoPerfil = f;
+                    st.salvar();
+                  }
+                },
+                child: Stack(children: [
+                  const MeuAvatar(tamanho: 56),
+                  Positioned(right: 0, bottom: 0, child: Container(width: 22, height: 22, decoration: BoxDecoration(color: HH.prim, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)), child: const Icon(Icons.camera_alt, size: 12, color: Colors.white))),
+                ]),
+              ),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -432,6 +449,7 @@ class _CriarAnuncioState extends State<CriarAnuncio> {
   final servico = TextEditingController(text: 'Kit de 50 doces para evento');
   final quero = TextEditingController(text: 'Fotos para o cardápio');
   final valor = TextEditingController(text: '250');
+  String? foto;
 
   @override
   Widget build(BuildContext context) {
@@ -440,6 +458,7 @@ class _CriarAnuncioState extends State<CriarAnuncio> {
       topo: widget.cadastro ? const Passos(5, 5) : const Cabecalho('Novo anúncio'),
       filhos: [
         Semantics(header: true, child: Text('O que você oferece?', style: Theme.of(context).textTheme.headlineMedium)),
+        CampoFoto(foto: foto, onEscolher: (f) => setState(() => foto = f)),
         Segmentado(opcoes: const ['Trocar', 'Vender'], atual: troca ? 0 : 1, onChange: (i) => setState(() => troca = i == 0)),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Rotulo('Serviço'),
@@ -458,7 +477,7 @@ class _CriarAnuncioState extends State<CriarAnuncio> {
         Cartao(
           padding: EdgeInsets.zero,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Foto(Fotos.doces, height: 110, descricao: 'Foto do serviço'),
+            Foto(foto ?? Fotos.doces, height: 110, descricao: 'Foto do serviço'),
             Padding(
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -476,10 +495,11 @@ class _CriarAnuncioState extends State<CriarAnuncio> {
       rodape: HButton('Publicar anúncio', onTap: servico.text.trim().isNotEmpty && v > 0
           ? () {
               final st = AppScope.read(context);
+              st.adicionarAnuncio(foto: foto, titulo: servico.text.trim(), trocaPor: quero.text.trim().toLowerCase(), valor: v, troca: troca);
               st.cadastrada = true;
               st.salvar();
               Navigator.of(context).pushAndRemoveUntil(rota(const Shell()), (_) => false);
-              avisar(context, 'Anúncio publicado! Ele já aparece no Explorar.');
+              avisar(context, 'Anúncio publicado! Veja em Meu perfil › Meus anúncios.');
             }
           : null),
     );

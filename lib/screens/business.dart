@@ -12,8 +12,14 @@ import 'onboarding.dart';
 import 'safety.dart';
 
 // 11 · Minha empresa
-class MinhaEmpresa extends StatelessWidget {
+class MinhaEmpresa extends StatefulWidget {
   const MinhaEmpresa({super.key});
+  @override
+  State<MinhaEmpresa> createState() => _MinhaEmpresaState();
+}
+
+class _MinhaEmpresaState extends State<MinhaEmpresa> {
+  bool mais = false;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +27,7 @@ class MinhaEmpresa extends StatelessWidget {
     return SafeArea(
       child: ListView(padding: const EdgeInsets.fromLTRB(24, 16, 24, 24), children: [
         Row(children: [
-          Avatar(foto: Fotos.marli, iniciais: 'MS', tamanho: 64),
+          GestureDetector(onTap: () => Navigator.of(context).push(rota(const MeuPerfil())), child: const MeuAvatar(tamanho: 64)),
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -42,18 +48,27 @@ class MinhaEmpresa extends StatelessWidget {
           child: Row(children: [
             _Num('${st.seguidoras}', 'Seguidoras'),
             _Num('${st.conversas.where((c) => c.confirmada).length}', 'Combinado'),
-            _Num('★ ${st.pontos}', 'Confiança'),
+            _Num('${st.pontos}', 'Confiança'),
           ]),
         ),
         const SizedBox(height: 24),
         const _Grupo('MEU NEGÓCIO'),
-        _Item(Icons.account_balance_outlined, 'Crédito justo', 'Passo 2 de 3', () => Navigator.of(context).push(rota(const CreditoJusto()))),
-        _Item(Icons.bar_chart_rounded, 'Painel do dinheiro', 'Entradas, saídas e meta', () => Navigator.of(context).push(rota(st.pro ? const Balanco() : const AssinaturaPro())), tag: st.pro ? null : 'PRO'),
         _Item(Icons.receipt_long_outlined, 'Meu caixa', 'Lançamentos, estorno e limite do MEI', () => Navigator.of(context).push(rota(const Caixa()))),
         _Item(Icons.point_of_sale_outlined, 'Minhas vendas', 'Pagamento protegido de 7 dias', () => Navigator.of(context).push(rota(const MinhasVendas()))),
-        _Item(Icons.workspace_premium_outlined, 'Pontos de confiabilidade', '${st.pontos} de 100 · ${st.nivel}', () => Navigator.of(context).push(rota(const CreditoJusto()))),
-        _Item(Icons.military_tech_outlined, 'Selos e destaque', '${st.destaque} pontos de destaque', () => Navigator.of(context).push(rota(const Selos()))),
-        _Item(Icons.volunteer_activism_outlined, 'Seu impacto social', '${reais(st.doadoOngs)} para ONGs', () => Navigator.of(context).push(rota(const Impacto()))),
+        _Item(Icons.account_balance_outlined, 'Crédito justo', 'Passo 2 de 3', () => Navigator.of(context).push(rota(const CreditoJusto()))),
+        _Item(Icons.bar_chart_rounded, 'Painel do dinheiro', 'Entradas, saídas e meta', () => Navigator.of(context).push(rota(st.pro ? const Balanco() : const AssinaturaPro())), tag: st.pro ? null : 'PRO'),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+          child: mais
+              ? Column(children: [
+                  _Item(Icons.shield_outlined, 'Pontos de confiança', '${st.pontos} de 100 · ${st.nivel}', () => Navigator.of(context).push(rota(const CreditoJusto()))),
+        _Item(Icons.military_tech_outlined, 'Selos e destaque', st.destaque >= 150 ? 'Seu perfil está em destaque' : 'Ganhe selos para aparecer primeiro', () => Navigator.of(context).push(rota(const Selos()))),
+                  _Item(Icons.volunteer_activism_outlined, 'Seu impacto social', '${reais(st.doadoOngs)} para ONGs', () => Navigator.of(context).push(rota(const Impacto()))),
+                ])
+              : const SizedBox(width: double.infinity),
+        ),
+        TextLink(mais ? 'Ver menos' : 'Ver mais', onTap: () => setState(() => mais = !mais)),
         const SizedBox(height: 16),
         const _Grupo('APRENDER E PROTEGER'),
         _Item(Icons.school_outlined, 'Cursos', '${st.cursosConcluidos.length} de 8 concluídos', () => Navigator.of(context).push(rota(const Cursos()))),
@@ -348,6 +363,46 @@ class MeuPerfil extends StatefulWidget {
 
 class _MeuPerfilState extends State<MeuPerfil> {
   int aba = 0;
+
+  Future<void> _trocar(BuildContext context, {required bool capa}) async {
+    final f = await EscolherFoto.abrir(context, titulo: capa ? 'Foto de capa' : 'Foto de perfil');
+    if (f == null || !context.mounted) return;
+    final st = AppScope.read(context);
+    if (capa) {
+      st.fotoCapa = f;
+    } else {
+      st.fotoPerfil = f;
+    }
+    st.salvar();
+    avisar(context, capa ? 'Capa atualizada!' : 'Foto de perfil atualizada!');
+  }
+
+  Future<void> _postar(BuildContext context) async {
+    final f = await EscolherFoto.abrir(context, titulo: 'Postar trabalho');
+    if (f == null || !context.mounted) return;
+    final titulo = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Text('Nome do trabalho'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Foto(f, height: 140, width: double.infinity, raio: 14),
+          const SizedBox(height: 12),
+          TextField(controller: titulo, autofocus: true, decoration: const InputDecoration(hintText: 'Ex.: Bolo de aniversário')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), style: FilledButton.styleFrom(backgroundColor: HH.prim), child: const Text('Postar')),
+        ],
+      ),
+    );
+    if (ok == true && context.mounted) {
+      AppScope.read(context).adicionarTrabalho(f, titulo.text.trim().isEmpty ? 'Novo trabalho' : titulo.text.trim());
+      setState(() => aba = 0);
+      avisar(context, 'Trabalho postado no seu portfólio!');
+    }
+  }
   @override
   Widget build(BuildContext context) {
     final st = AppScope.of(context);
@@ -355,11 +410,25 @@ class _MeuPerfilState extends State<MeuPerfil> {
       body: SafeArea(
         child: ListView(padding: EdgeInsets.zero, children: [
           Stack(clipBehavior: Clip.none, children: [
-            Foto(Fotos.doces, height: 150, width: double.infinity, descricao: 'Capa: doces da Doce Encanto'),
+            GestureDetector(
+              onTap: () => _trocar(context, capa: true),
+              child: Foto(st.fotoCapa ?? Fotos.doces, height: 150, width: double.infinity, descricao: 'Capa do perfil'),
+            ),
             Positioned(left: 16, top: 12, child: BotaoIcone(Icons.arrow_back_ios_new_rounded, rotulo: 'Voltar', onTap: () => Navigator.of(context).pop())),
+            Positioned(right: 16, top: 12, child: BotaoIcone(Icons.photo_camera_outlined, rotulo: 'Trocar capa', onTap: () => _trocar(context, capa: true))),
             Positioned(
               left: 24, bottom: -40,
-              child: Container(padding: const EdgeInsets.all(3), decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle), child: Avatar(foto: Fotos.marli, iniciais: 'MS', tamanho: 84)),
+              child: Semantics(
+                button: true,
+                label: 'Trocar foto de perfil',
+                child: GestureDetector(
+                  onTap: () => _trocar(context, capa: false),
+                  child: Stack(children: [
+                    Container(padding: const EdgeInsets.all(3), decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle), child: const MeuAvatar(tamanho: 84)),
+                    Positioned(right: 2, bottom: 2, child: Container(width: 28, height: 28, decoration: BoxDecoration(color: HH.prim, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)), child: const Icon(Icons.camera_alt, size: 15, color: Colors.white))),
+                  ]),
+                ),
+              ),
             ),
           ]),
           Padding(
@@ -375,12 +444,12 @@ class _MeuPerfilState extends State<MeuPerfil> {
                 child: Row(children: [
                   _Num('${st.seguidoras}', 'Seguidoras'),
                   _Num('${st.conversas.where((c) => c.confirmada).length}', 'Combinado'),
-                  _Num('★ ${st.pontos}', 'Confiança'),
+                  _Num('${st.pontos}', 'Confiança'),
                 ]),
               ),
               const SizedBox(height: 16),
               Row(children: [
-                Expanded(child: HButton('Postar trabalho', tipo: TipoBotao.contorno, icone: Icons.add, onTap: () => avisar(context, 'Escolha uma foto da galeria (em breve).'))),
+                Expanded(child: HButton('Postar trabalho', tipo: TipoBotao.contorno, icone: Icons.add_a_photo_outlined, onTap: () => _postar(context))),
                 const SizedBox(width: 12),
                 Expanded(child: HButton(st.pro ? 'PRO ativo' : 'Ser PRO', icone: Icons.auto_awesome, onTap: st.pro ? null : () => Navigator.of(context).push(rota(const AssinaturaPro())))),
               ]),
@@ -391,26 +460,33 @@ class _MeuPerfilState extends State<MeuPerfil> {
                 GridView.count(
                   crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 0.95,
                   children: [
-                    _Trabalho(Fotos.doces, 'Kit de 50 doces', 120),
-                    _Trabalho(Fotos.bolo, 'Bolo de festa (2 kg)', 207),
+                    for (var k = 0; k < st.portfolio.length; k++)
+                      Entrar(atraso: k * 60, child: _Trabalho(st.portfolio[k]['f'] as String, st.portfolio[k]['t'] as String, (st.portfolio[k]['v'] as num).toInt())),
                   ],
                 )
               else
-                Cartao(
-                  padding: EdgeInsets.zero,
-                  child: Row(children: [
-                    Foto(Fotos.doces, width: 96, height: 96),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Tag('Troca'),
-                        SizedBox(height: 6),
-                        Text('Kit de 50 doces para evento', style: TextStyle(fontWeight: FontWeight.w700)),
-                        Text('Troca por: fotos para o cardápio', style: TextStyle(color: HH.primTexto, fontSize: 13)),
-                      ]),
+                Column(children: [
+                  for (final a in st.anuncios)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Cartao(
+                        padding: EdgeInsets.zero,
+                        child: Row(children: [
+                          Foto(a['f'] as String, width: 96, height: 96),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Tag(a['troca'] == true ? 'Troca' : 'Venda', tipo: a['troca'] == true ? TipoTag.troca : TipoTag.venda),
+                              const SizedBox(height: 6),
+                              Text(a['t'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+                              Text(a['troca'] == true ? 'Troca por: ${a['q']}' : '${reaisCurto((a['v'] as num).toDouble())} por serviço',
+                                  style: TextStyle(color: a['troca'] == true ? HH.primTexto : HH.venda, fontSize: 13)),
+                            ]),
+                          ),
+                        ]),
+                      ),
                     ),
-                  ]),
-                ),
+                ]),
             ]),
           ),
         ]),
@@ -433,7 +509,7 @@ class _Trabalho extends StatelessWidget {
             left: 10, top: 10, right: 10,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(titulo, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-              Text('▶ $views', style: const TextStyle(color: Colors.white, fontSize: 12)),
+              Text(views > 0 ? '▶ $views' : 'novo', style: const TextStyle(color: Colors.white, fontSize: 12)),
             ]),
           ),
         ]),
@@ -465,14 +541,19 @@ class Selos extends StatelessWidget {
           decoration: BoxDecoration(color: HH.primClara, borderRadius: BorderRadius.circular(24)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              const Text('Pontos de destaque', style: TextStyle(color: HH.suave)),
-              const Spacer(),
-              if (pts >= Regras.pontosDestaque) const Tag('★ Em destaque', tipo: TipoTag.destaque),
+              Icon(pts >= Regras.pontosDestaque ? Icons.trending_up_rounded : Icons.flag_outlined, color: HH.primTexto),
+              const SizedBox(width: 8),
+              Expanded(child: Text(pts >= Regras.pontosDestaque ? 'Seu perfil está em destaque' : 'Quase em destaque', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: HH.primTexto))),
             ]),
-            Text('$pts', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: HH.primTexto)),
-            ClipRRect(borderRadius: BorderRadius.circular(9), child: LinearProgressIndicator(value: min(1.0, pts / 240), minHeight: 8, color: HH.prim, backgroundColor: Colors.white)),
+            const SizedBox(height: 12),
+            ClipRRect(borderRadius: BorderRadius.circular(9), child: LinearProgressIndicator(value: min(1.0, pts / Regras.pontosDestaque), minHeight: 8, color: HH.prim, backgroundColor: Colors.white)),
             const SizedBox(height: 10),
-            const Text('Com 150 pontos seu perfil aparece primeiro no Explorar e no match. Pontos = nota financeira ÷ 10 + 15 por selo + estrelas × 10.', style: TextStyle(fontSize: 13, height: 1.4)),
+            Text(
+              pts >= Regras.pontosDestaque
+                  ? 'Você aparece primeiro no Explorar e nas cartas. Continue com selos, boas avaliações e contas em dia para manter.'
+                  : 'Ganhe mais selos e boas avaliações para aparecer primeiro no Explorar e nas cartas.',
+              style: const TextStyle(fontSize: 13, height: 1.4),
+            ),
           ]),
         ),
         Text('SEUS SELOS · $qtd DE 6', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: HH.suave, letterSpacing: 0.8)),

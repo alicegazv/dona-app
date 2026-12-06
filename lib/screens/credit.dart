@@ -215,7 +215,7 @@ class Passaporte extends StatelessWidget {
             const Text('PASSAPORTE DE CRÉDITO HERHUB', style: TextStyle(color: HH.destaque, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1)),
             const SizedBox(height: 14),
             Row(children: [
-              Avatar(foto: Fotos.marli, iniciais: 'MS', tamanho: 52),
+              MeuAvatar(tamanho: 52),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -175,7 +175,10 @@ class _ConversaTelaState extends State<ConversaTela> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(p.nome, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                  Text('${p.negocio} · ★ ${p.confianca}', style: const TextStyle(fontSize: 12, color: HH.suave)),
+                  Row(children: [
+                    Flexible(child: Text('${p.negocio} · ', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: HH.suave))),
+                    SeloConfianca(p.confianca, cor: HH.suave),
+                  ]),
                 ]),
               ),
               BotaoIcone(Icons.flag_outlined, rotulo: 'Denunciar', onTap: () => Navigator.of(context).push(rota(Denunciar(p)))),
@@ -207,7 +210,7 @@ class _ConversaTelaState extends State<ConversaTela> {
               ),
               const SizedBox(height: 16),
               for (final m in c.mensagens)
-                Align(
+                Entrar(child: Align(
                   alignment: m.minha ? Alignment.centerRight : Alignment.centerLeft,
                   child: Container(
                     constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.72),
@@ -222,7 +225,7 @@ class _ConversaTelaState extends State<ConversaTela> {
                     ),
                     child: Text(m.texto, style: TextStyle(color: m.minha ? Colors.white : HH.texto, fontSize: 15, height: 1.4)),
                   ),
-                ),
+                )),
               if (c.confirmada) ...[
                 const SizedBox(height: 8),
                 const Text('✓ As duas confirmaram. Qualquer pessoa pode conferir o código na Central de segurança.', textAlign: TextAlign.center, style: TextStyle(color: HH.venda, fontWeight: FontWeight.w700, fontSize: 13)),
@@ -425,15 +428,21 @@ class Comemoracao extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: HH.texto.withAlpha(235),
-      body: Center(
+      body: Stack(children: [
+        Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Container(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 600),
+            curve: Curves.easeOutBack,
+            builder: (_, v, filho) => Transform.scale(scale: 0.7 + 0.3 * v, child: Opacity(opacity: v.clamp(0.0, 1.0), child: filho)),
+            child: Container(
             padding: const EdgeInsets.fromLTRB(22, 30, 22, 16),
             decoration: BoxDecoration(color: HH.sup, borderRadius: BorderRadius.circular(28)),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Avatar(foto: Fotos.marli, iniciais: 'MS', tamanho: 64),
+                MeuAvatar(tamanho: 64),
                 const SizedBox(width: 8),
                 const IconeEstado(Icons.handshake_outlined, tamanho: 56),
                 const SizedBox(width: 8),
@@ -452,7 +461,10 @@ class Comemoracao extends StatelessWidget {
             ]),
           ),
         ),
+        ),
       ),
+        const Positioned.fill(child: Confete()),
+      ]),
     );
   }
 }
@@ -578,7 +590,9 @@ class PropostaAceita extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Dados.parceira(prop.parceiraId);
     return Scaffold(
-      body: SafeArea(
+      body: Stack(children: [
+        const Positioned.fill(child: Confete()),
+        SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -614,6 +628,7 @@ class PropostaAceita extends StatelessWidget {
           ]),
         ),
       ),
+      ]),
     );
   }
 }
