@@ -1,4 +1,4 @@
-# HerHub (app Flutter)
+# Dona (app Flutter)
 
 App do Hackathon Conectadas · Desafio 1: Crédito sem Barreiras.
 Trocas e vendas entre empreendedoras, caixa, crédito justo, cursos, segurança e acessibilidade.
