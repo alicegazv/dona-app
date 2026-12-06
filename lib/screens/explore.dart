@@ -405,8 +405,8 @@ class _PerfilParceiraState extends State<PerfilParceira> {
                     const SizedBox(height: 4),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(color: HH.prim, borderRadius: BorderRadius.circular(999)),
-                      child: const Text('✓ Vínculo', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                      decoration: BoxDecoration(color: HH.azul, borderRadius: BorderRadius.circular(999)),
+                      child: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.verified_rounded, color: Colors.white, size: 14), SizedBox(width: 4), Text('Verificada', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700))]),
                     ),
                   ]),
                 ),
@@ -461,7 +461,7 @@ class _PerfilParceiraState extends State<PerfilParceira> {
               else
                 Column(children: [
                   for (final a in [
-                    ['Marli Souza', 5, 'Caprichosa e pontual. Recomendo!'],
+                    ['Joana Ribeiro', 5, 'Caprichosa e pontual. Recomendo!'],
                     ['Rita Alves', 5, 'Combinou tudo pelo app, muito segura.'],
                     ['Joana Lima', 4, 'Ótimo trabalho, atrasou um dia mas avisou.'],
                   ])

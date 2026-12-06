@@ -5,6 +5,7 @@ import '../state.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'home.dart';
+import 'safety.dart';
 
 // 01 · Boas-vindas
 class BoasVindas extends StatelessWidget {
@@ -12,7 +13,6 @@ class BoasVindas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final st = AppScope.of(context);
     return Scaffold(
       backgroundColor: HH.sup,
       body: SafeArea(
@@ -20,9 +20,10 @@ class BoasVindas extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              const Logo(),
+              const DonaLogo(tamanho: 34),
               const Spacer(),
-              BotaoIcone(Icons.volume_up_outlined, rotulo: 'Ouvir esta tela', onTap: () => Voz.falar(context, 'Troque o que você sabe fazer. Seu bolo vale uma foto profissional. Sem gastar dinheiro e com empreendedoras verificadas.')),
+              BotaoIcone(Icons.accessibility_new_rounded, rotulo: 'Acessibilidade e áudio', cor: HH.primTexto, fundo: HH.primClara, onTap: () => Navigator.of(context).push(rota(const Acessibilidade()))),
+              const BotaoOuvir('Troque o que você sabe fazer. Seu bolo vale uma foto profissional. Sem gastar dinheiro e com empreendedoras verificadas.'),
             ]),
             const SizedBox(height: 24),
             Expanded(
@@ -33,7 +34,7 @@ class BoasVindas extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999), boxShadow: [BoxShadow(color: Colors.black.withAlpha(25), blurRadius: 12)]),
-                    child: Row(children: [MeuAvatar(tamanho: 32), const SizedBox(width: 8), const Tag('Doces'), const SizedBox(width: 8)]),
+                    child: Row(children: [Avatar(foto: Fotos.carla, iniciais: 'CM', tamanho: 32), const SizedBox(width: 8), const Tag('Aventais'), const SizedBox(width: 8)]),
                   ),
                 ),
                 Positioned(
@@ -59,34 +60,13 @@ class BoasVindas extends StatelessWidget {
             Text('Seu bolo vale uma foto profissional. Sem gastar dinheiro e com empreendedoras verificadas.', style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: HH.suave)),
             const SizedBox(height: 24),
             HButton('Criar conta grátis', onTap: () => Navigator.of(context).push(rota(const CriarConta()))),
-            const SizedBox(height: 4),
-            TextLink('Ver a demonstração', onTap: () {
-              st.cadastrada = true;
-              st.salvar();
-              Navigator.of(context).pushReplacement(rota(const Shell()));
-            }),
-            const SizedBox(height: 4),
-            const Text('+1.200 empreendedoras já negociam no DF', textAlign: TextAlign.center, style: TextStyle(color: HH.suave, fontSize: 13)),
+            const SizedBox(height: 12),
+            const Text('Para empreendedoras de instituições parceiras, com selo de verificada.', textAlign: TextAlign.center, style: TextStyle(color: HH.suave, fontSize: 13)),
           ]),
         ),
       ),
     );
   }
-}
-
-class Logo extends StatelessWidget {
-  final double tamanho;
-  const Logo({this.tamanho = 26});
-  @override
-  Widget build(BuildContext context) => Semantics(
-        label: 'HerHub',
-        child: RichText(
-          text: TextSpan(style: TextStyle(fontSize: tamanho, fontWeight: FontWeight.w800, letterSpacing: -0.5), children: const [
-            TextSpan(text: 'her', style: TextStyle(color: HH.texto)),
-            TextSpan(text: 'hub', style: TextStyle(color: HH.prim)),
-          ]),
-        ),
-      );
 }
 
 // 13 · Criar conta (validação em tempo real)
@@ -109,7 +89,7 @@ class _CriarContaState extends State<CriarConta> {
     if (v.isEmpty) return null;
     if (modo == 0) {
       final ok = RegExp(r'^[\w.+-]+@[\w-]+\.[\w.]{2,}$').hasMatch(v);
-      return ok ? null : 'E-mail incompleto. Termine com .com ou .com.br, como marli@exemplo.com';
+      return ok ? null : 'E-mail incompleto. Termine com .com ou .com.br, como seunome@email.com';
     }
     final dig = v.replaceAll(RegExp(r'\D'), '');
     return dig.length >= 10 ? null : 'Digite o celular com DDD, como (61) 99999-0000';
@@ -148,7 +128,7 @@ class _CriarContaState extends State<CriarConta> {
             keyboardType: modo == 0 ? TextInputType.emailAddress : TextInputType.phone,
             autofillHints: [modo == 0 ? AutofillHints.email : AutofillHints.telephoneNumber],
             onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(hintText: modo == 0 ? 'marli@exemplo.com' : '(61) 99999-0000', errorText: erroContato, errorMaxLines: 3),
+            decoration: InputDecoration(hintText: modo == 0 ? 'seunome@email.com' : '(61) 99999-0000', errorText: erroContato, errorMaxLines: 3),
           ),
         ]),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -193,7 +173,12 @@ class _CriarContaState extends State<CriarConta> {
       ],
       rodape: HButton('Continuar', onTap: podeSeguir
           ? () {
-              AppScope.read(context).email = contato.text.trim();
+              final st = AppScope.read(context);
+              if (modo == 0) {
+                st.email = contato.text.trim();
+              } else {
+                st.celular = contato.text.trim();
+              }
               Navigator.of(context).push(rota(const Termo()));
             }
           : null),
@@ -213,7 +198,7 @@ class _TermoState extends State<Termo> {
   static const itens = [
     ['Cumprir o combinado', 'Entregar no prazo e com a qualidade anunciada.'],
     ['Ser honesta', 'Anunciar só o que faço, com preço verdadeiro.'],
-    ['Negociar pelo app', 'Todo combinado confirmado com código HerHub.'],
+    ['Negociar pelo app', 'Todo combinado confirmado com códiga Dona.'],
     ['Pagamento seguro', 'Nunca pagamento total adiantado; sinal de até 50%.'],
     ['Respeito', 'Nenhuma discriminação, assédio ou ofensa.'],
     ['Proteger dados', 'Não pedir senha, documento ou cartão (LGPD).'],
@@ -270,7 +255,7 @@ class Vinculo extends StatefulWidget {
 
 class _VinculoState extends State<Vinculo> {
   String inst = Dados.instituicoes.first;
-  final email = TextEditingController(text: 'marli@redeempreende.org.br');
+  final email = TextEditingController();
   final codigo = TextEditingController();
   bool enviado = false;
 
@@ -287,7 +272,7 @@ class _VinculoState extends State<Vinculo> {
       topo: const Passos(3, 5),
       filhos: [
         Semantics(header: true, child: Text('Confirme seu vínculo', style: Theme.of(context).textTheme.headlineMedium)),
-        Text('O HerHub é para empreendedoras de instituições parceiras. O e-mail institucional libera o acesso e o selo de verificada.', style: Theme.of(context).textTheme.bodyMedium),
+        Text('A Dona é para empreendedoras de instituições parceiras. O e-mail institucional libera o acesso e o selo de verificada.', style: Theme.of(context).textTheme.bodyMedium),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Rotulo('Instituição'),
           DropdownButtonFormField<String>(
@@ -344,8 +329,8 @@ class SuaEmpresa extends StatefulWidget {
 }
 
 class _SuaEmpresaState extends State<SuaEmpresa> {
-  final nome = TextEditingController(text: 'Marli Souza');
-  final negocio = TextEditingController(text: 'Doce Encanto');
+  late final nome = TextEditingController(text: AppScope.read(context).nome);
+  late final negocio = TextEditingController(text: AppScope.read(context).negocio);
   String area = 'Alimentação';
   String modo = 'Os dois';
   static const areas = [
@@ -392,9 +377,9 @@ class _SuaEmpresaState extends State<SuaEmpresa> {
           ]),
         ),
         Row(children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Rotulo('Seu nome'), TextField(controller: nome, onChanged: (_) => setState(() {}))])),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Rotulo('Seu nome'), TextField(controller: nome, textCapitalization: TextCapitalization.words, onChanged: (_) => setState(() {}), decoration: const InputDecoration(hintText: 'Nome e sobrenome'))])),
           const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Rotulo('Negócio'), TextField(controller: negocio, onChanged: (_) => setState(() {}))])),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Rotulo('Negócio'), TextField(controller: negocio, textCapitalization: TextCapitalization.words, onChanged: (_) => setState(() {}), decoration: const InputDecoration(hintText: 'Nome do negócio'))])),
         ]),
         const Rotulo('O que você faz?'),
         GridView.count(
@@ -446,9 +431,9 @@ class CriarAnuncio extends StatefulWidget {
 
 class _CriarAnuncioState extends State<CriarAnuncio> {
   bool troca = true;
-  final servico = TextEditingController(text: 'Kit de 50 doces para evento');
-  final quero = TextEditingController(text: 'Fotos para o cardápio');
-  final valor = TextEditingController(text: '250');
+  final servico = TextEditingController();
+  final quero = TextEditingController();
+  final valor = TextEditingController();
   String? foto;
 
   @override
@@ -462,28 +447,28 @@ class _CriarAnuncioState extends State<CriarAnuncio> {
         Segmentado(opcoes: const ['Trocar', 'Vender'], atual: troca ? 0 : 1, onChange: (i) => setState(() => troca = i == 0)),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Rotulo('Serviço'),
-          TextField(controller: servico, onChanged: (_) => setState(() {})),
+          TextField(controller: servico, onChanged: (_) => setState(() {}), decoration: const InputDecoration(hintText: 'Ex.: Kit de 50 doces para evento')),
         ]),
         if (troca)
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Rotulo('O que você quer em troca'),
-            TextField(controller: quero, onChanged: (_) => setState(() {})),
+            TextField(controller: quero, onChanged: (_) => setState(() {}), decoration: const InputDecoration(hintText: 'Ex.: Fotos para o cardápio')),
           ]),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Rotulo(troca ? 'Quanto custaria sem troca' : 'Preço'),
-          TextField(controller: valor, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: const InputDecoration(prefixText: 'R\$ ')),
+          TextField(controller: valor, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: const InputDecoration(prefixText: 'R\$ ', hintText: '0')),
         ]),
         const Text('Prévia do anúncio', style: TextStyle(fontWeight: FontWeight.w700, color: HH.suave, fontSize: 12, letterSpacing: 0.6)),
         Cartao(
           padding: EdgeInsets.zero,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Foto(foto ?? Fotos.doces, height: 110, descricao: 'Foto do serviço'),
+            if (foto != null) Foto(foto!, height: 110, descricao: 'Foto do serviço') else Container(height: 110, color: HH.primClara, child: const Icon(Icons.image_outlined, color: HH.primTexto)),
             Padding(
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Tag(troca ? 'Troca' : 'Venda', tipo: troca ? TipoTag.troca : TipoTag.venda),
                 const SizedBox(height: 8),
-                Text(servico.text, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                Text(servico.text.isEmpty ? 'Nome do seu serviço' : servico.text, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                 const SizedBox(height: 4),
                 Text(troca ? 'Troca por: ${quero.text.toLowerCase()}' : 'R\$ ${valor.text} por serviço',
                     style: TextStyle(color: troca ? HH.primTexto : HH.venda, fontWeight: FontWeight.w600)),
@@ -492,16 +477,26 @@ class _CriarAnuncioState extends State<CriarAnuncio> {
           ]),
         ),
       ],
-      rodape: HButton('Publicar anúncio', onTap: servico.text.trim().isNotEmpty && v > 0
+      rodape: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        HButton('Publicar anúncio', onTap: servico.text.trim().isNotEmpty && v > 0
           ? () {
               final st = AppScope.read(context);
               st.adicionarAnuncio(foto: foto, titulo: servico.text.trim(), trocaPor: quero.text.trim().toLowerCase(), valor: v, troca: troca);
-              st.cadastrada = true;
-              st.salvar();
+              if (widget.cadastro) {
+                st.concluirCadastro();
+              } else {
+                st.salvar();
+              }
               Navigator.of(context).pushAndRemoveUntil(rota(const Shell()), (_) => false);
               avisar(context, 'Anúncio publicado! Veja em Meu perfil › Meus anúncios.');
             }
           : null),
+        if (widget.cadastro)
+          TextLink('Pular por agora', cor: HH.suave, onTap: () {
+            AppScope.read(context).concluirCadastro();
+            Navigator.of(context).pushAndRemoveUntil(rota(const Shell()), (_) => false);
+          }),
+      ]),
     );
   }
 }

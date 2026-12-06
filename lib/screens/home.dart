@@ -126,6 +126,8 @@ class Inicio extends StatelessWidget {
   Widget build(BuildContext context) {
     final st = AppScope.of(context);
     final destaques = Dados.ofertas.where((o) => o.destaque).toList();
+    const passos = ['construir seu histórico', 'ensaiar a parcela', 'pedir com seu passaporte'];
+    final perfilIncompleto = st.fotoPerfil == null || st.bio.trim().isEmpty;
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
@@ -147,9 +149,21 @@ class Inicio extends StatelessWidget {
                 ]),
               ]),
             ),
-            BotaoIcone(Icons.volume_up_outlined, rotulo: 'Ouvir esta tela', onTap: () => Voz.falar(context,
-                'Olá, ${st.primeiroNome}. Confiança nível ${st.nivel}, ${st.pontos} pontos. Você tem ${st.horasLivres} horas livres, 1 combinado e economizou ${reaisCurto(st.economizado)}. Seu caminho para o crédito: passo 2 de 3, ensaiar a parcela.')),
+            BotaoOuvir('Olá, ${st.primeiroNome}. Confiança nível ${st.nivel}, ${st.pontos} pontos. Você tem ${st.horasLivres} horas livres, ${st.combinados} combinados e economizou ${reaisCurto(st.economizado)}. Seu caminho para o crédito: passo ${st.passoCredito} de 3, ${passos[st.passoCredito - 1]}.'),
           ]),
+          if (perfilIncompleto) ...[
+            const SizedBox(height: 16),
+            Cartao(
+              cor: HH.primClara,
+              onTap: () => Navigator.of(context).push(rota(const EditarPerfil())),
+              child: Row(children: [
+                const Icon(Icons.person_outline_rounded, color: HH.primTexto),
+                const SizedBox(width: 12),
+                const Expanded(child: Text('Complete seu perfil com foto e descrição para receber mais propostas.', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
+                const Icon(Icons.chevron_right, color: HH.primTexto),
+              ]),
+            ),
+          ],
           const SizedBox(height: 20),
           PainelConfianca(st: st),
           const SizedBox(height: 20),
@@ -169,11 +183,11 @@ class Inicio extends StatelessWidget {
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('Passo 2 de 3: ensaiar a parcela', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                  Text('Passo ${st.passoCredito} de 3: ${passos[st.passoCredito - 1]}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                   const SizedBox(height: 10),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(9),
-                    child: LinearProgressIndicator(value: st.ensaio.where((e) => e >= 0).length / 4 * 0.66 + 0.17, minHeight: 6, backgroundColor: HH.borda, color: HH.prim),
+                    child: LinearProgressIndicator(value: st.passoCredito / 3, minHeight: 6, backgroundColor: HH.borda, color: HH.prim),
                   ),
                 ]),
               ),
@@ -229,7 +243,7 @@ class PainelConfianca extends StatelessWidget {
           Row(children: [
             _Num('${st.horasLivres} h', 'livres'),
             const SizedBox(width: 8),
-            _Num('${st.conversas.where((c) => c.confirmada).length}', 'combinado'),
+            _Num('${st.combinados}', st.combinados == 1 ? 'combinado' : 'combinados'),
             const SizedBox(width: 8),
             _Num(reaisCurto(st.economizado), 'economizado'),
           ]),

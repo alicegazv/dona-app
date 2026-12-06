@@ -182,8 +182,7 @@ class _ConversaTelaState extends State<ConversaTela> {
                 ]),
               ),
               BotaoIcone(Icons.flag_outlined, rotulo: 'Denunciar', onTap: () => Navigator.of(context).push(rota(Denunciar(p)))),
-              const SizedBox(width: 8),
-              BotaoIcone(Icons.volume_up_outlined, rotulo: 'Ouvir a conversa', onTap: () => Voz.falar(context, c.mensagens.map((m) => '${m.minha ? 'Você' : p.primeiroNome}: ${m.texto}').join('. '))),
+              BotaoOuvir(c.mensagens.map((m) => '${m.minha ? 'Você' : p.primeiroNome}: ${m.texto}').join('. ')),
             ]),
           ),
           Expanded(
@@ -306,7 +305,10 @@ class _EnviarPropostaState extends State<EnviarProposta> {
   @override
   Widget build(BuildContext context) {
     final p = widget.p, o = widget.o;
-    final opcoes = ['Kit de doces · ${reaisCurto(o.valor)}', 'Pagar em dinheiro', 'Troca + diferença'];
+    final st = AppScope.of(context);
+    final meus = st.anuncios.map((a) => a['t'] as String).toList();
+    final opcoes = [...(meus.isEmpty ? ['Um serviço meu'] : meus.take(3)), 'Pagar em dinheiro', 'Troca + diferença'];
+    final iDinheiro = opcoes.length - 2;
     final calc = Regras.calcularVenda(o.valor);
     return Tela(
       topo: Cabecalho('Proposta para ${p.primeiroNome}'),
@@ -334,7 +336,9 @@ class _EnviarPropostaState extends State<EnviarProposta> {
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (var i = 0; i < opcoes.length; i++) Escolha(opcoes[i], ativa: escolha == i, onTap: () => setState(() => escolha = i)),
         ]),
-        if (escolha == 1)
+        if (meus.isEmpty)
+          Aviso('Dica: crie um anúncio do que você faz para oferecer nas trocas.', icone: Icons.lightbulb_outline),
+        if (escolha == iDinheiro)
           Aviso('Pagando pelo app, o dinheiro fica guardado 7 dias. ${p.primeiroNome} recebe ${reais(calc.recebe)} e ${reais(calc.ongs)} da taxa vão para ONGs.', icone: Icons.shield_outlined, cor: HH.venda, fundo: HH.vendaClara),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Rotulo('Mensagem para a ${p.primeiroNome}'),
@@ -345,7 +349,7 @@ class _EnviarPropostaState extends State<EnviarProposta> {
             maxLength: limite,
             autofocus: true,
             onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(hintText: 'Oi, ${p.primeiroNome}! Faço o kit de doces para a inauguração e entrego no sábado', counterText: ''),
+            decoration: InputDecoration(hintText: 'Oi, ${p.primeiroNome}! Conte o que você oferece, quando e onde', counterText: ''),
           ),
           const SizedBox(height: 6),
           Row(children: [
@@ -360,7 +364,7 @@ class _EnviarPropostaState extends State<EnviarProposta> {
               final st = AppScope.read(context);
               final prop = st.enviarProposta(
                 parceiraId: p.id,
-                ofereco: escolha == 0 ? 'Kit de doces' : (escolha == 1 ? 'Pagamento de ${reaisCurto(o.valor)}' : 'Troca + diferença'),
+                ofereco: escolha == iDinheiro ? 'Pagamento de ${reaisCurto(o.valor)}' : opcoes[escolha],
                 recebo: o.titulo,
                 valor: o.valor,
                 mensagem: msg.text.trim(),
@@ -596,7 +600,7 @@ class PropostaAceita extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Align(alignment: Alignment.centerRight, child: BotaoIcone(Icons.volume_up_outlined, rotulo: 'Ouvir esta tela', onTap: () => Voz.falar(context, 'Proposta aceita. A ${p.primeiroNome} já foi avisada. Código do combinado: ${prop.codigo.split('').join(' ')}.'))),
+            Align(alignment: Alignment.centerRight, child: BotaoOuvir('Proposta aceita. A ${p.primeiroNome} já foi avisada. Código do combinado: ${prop.codigo.split('').join(' ')}.')),
             const Spacer(),
             const Center(child: IconeEstado(Icons.check_rounded, cor: HH.venda, fundo: HH.vendaClara, tamanho: 96)),
             const SizedBox(height: 16),
@@ -726,9 +730,9 @@ class AvaliarCombinado extends StatefulWidget {
 }
 
 class _AvaliarCombinadoState extends State<AvaliarCombinado> {
-  int estrelas = 4;
-  final Set<String> marcas = {'Pontual', 'Caprichosa', 'Combinou direitinho'};
-  final txt = TextEditingController(text: 'Aventais lindos, entregues no sábado como combinamos. Recomendo!');
+  int estrelas = 5;
+  final Set<String> marcas = {};
+  final txt = TextEditingController();
   static const textos = ['', 'Ruim', 'Regular', 'Bom', 'Muito bom', 'Excelente'];
 
   @override
@@ -755,13 +759,12 @@ class _AvaliarCombinadoState extends State<AvaliarCombinado> {
           for (final m in ['Pontual', 'Caprichosa', 'Combinou direitinho', 'Boa conversa', 'Preço justo'])
             Escolha(m, ativa: marcas.contains(m), onTap: () => setState(() => marcas.contains(m) ? marcas.remove(m) : marcas.add(m))),
         ]),
-        TextField(controller: txt, maxLines: 3, minLines: 2),
+        TextField(controller: txt, maxLines: 3, minLines: 2, decoration: const InputDecoration(hintText: 'Conte como foi (opcional)')),
         const Aviso('Só quem fechou o combinado pelo app pode avaliar. Assim as estrelas são de verdade.', icone: Icons.verified_outlined),
       ],
       rodape: HButton('Enviar avaliação', onTap: () {
         final st = AppScope.read(context);
-        widget.c.avaliada = true;
-        st.salvar();
+        st.avaliar(widget.c);
         Navigator.of(context).pop();
         avisar(context, 'Avaliação enviada. Obrigada!');
       }),

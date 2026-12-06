@@ -14,9 +14,9 @@ class CreditoJusto extends StatelessWidget {
   Widget build(BuildContext context) {
     final st = AppScope.of(context);
     final semanas = st.ensaio.where((e) => e >= 0).length;
-    final ensaioOk = semanas >= 4 && st.ensaio.where((e) => e > 0).length >= 3;
+    final ensaioOk = st.ensaioConcluido;
     return Tela(
-      topo: const Cabecalho('Crédito justo', leitura: 'Crédito justo. Antes de pegar dinheiro emprestado, o HerHub te ajuda a provar que você é boa pagadora, em 3 passos.'),
+      topo: const Cabecalho('Crédito justo', leitura: 'Crédito justo. Antes de pegar dinheiro emprestado, a Dona te ajuda a provar que você é boa pagadora, em 3 passos.'),
       filhos: [
         Container(
           padding: const EdgeInsets.all(20),
@@ -26,15 +26,15 @@ class CreditoJusto extends StatelessWidget {
             const SizedBox(height: 12),
             Text('Crédito que cabe no seu bolso', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontSize: 24)),
             const SizedBox(height: 6),
-            Text('Antes de pegar dinheiro emprestado, o HerHub te ajuda a provar que você é boa pagadora.', style: Theme.of(context).textTheme.bodyMedium),
+            Text('Antes de pegar dinheiro emprestado, a Dona te ajuda a provar que você é boa pagadora.', style: Theme.of(context).textTheme.bodyMedium),
           ]),
         ),
         _Passo(
-          numero: 1, feito: true, titulo: 'Construa seu histórico', texto: 'Vínculo, termo, combinados e cursos viram pontos.',
+          numero: 1, feito: st.pontos >= 30, atual: st.pontos < 30, titulo: 'Construa seu histórico', texto: 'Vínculo, termo, combinados e cursos viram pontos.',
           extra: Text('${st.pontos} pontos · ${st.nivel}', style: const TextStyle(color: HH.venda, fontWeight: FontWeight.w700)),
         ),
         _Passo(
-          numero: 2, feito: ensaioOk, atual: !ensaioOk, titulo: 'Ensaie a parcela', texto: 'Guarde o valor da parcela por 4 semanas.',
+          numero: 2, feito: ensaioOk, atual: !ensaioOk && st.pontos >= 30, titulo: 'Ensaie a parcela', texto: 'Guarde o valor da parcela por 4 semanas.',
           extra: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(ensaioOk ? 'Ensaio concluído' : 'Semana ${(semanas + 1).clamp(1, 4)} de 4', style: const TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
@@ -49,7 +49,7 @@ class CreditoJusto extends StatelessWidget {
               ? HButton('Ver meu passaporte', compacto: true, tipo: TipoBotao.secundario, onTap: () => Navigator.of(context).push(rota(const Passaporte())))
               : const Text('Disponível após o ensaio', style: TextStyle(color: HH.suave, fontSize: 13)),
         ),
-        const Aviso('O HerHub não empresta dinheiro: ele leva o seu histórico até a instituição parceira. Valores fictícios.'),
+        const Aviso('A Dona não empresta dinheiro: ele leva o seu histórico até a instituição parceira. Valores fictícios.'),
       ],
     );
   }
@@ -99,13 +99,14 @@ class EnsaioParcela extends StatefulWidget {
 }
 
 class _EnsaioParcelaState extends State<EnsaioParcela> {
-  static const sobra = 640.0;
+  late final sobraCtrl = TextEditingController(text: AppScope.read(context).sobraMensal > 0 ? AppScope.read(context).sobraMensal.toStringAsFixed(0) : '');
 
   @override
   Widget build(BuildContext context) {
     final st = AppScope.of(context);
     final parcela = Regras.parcela(st.valorCredito, st.mesesCredito);
-    final uso = parcela / sobra;
+    final sobra = st.sobraMensal;
+    final uso = sobra <= 0 ? 0.0 : parcela / sobra;
     final cabe = uso <= 0.35;
     final semanal = Regras.arred(parcela / 4);
     final proxima = st.ensaio.indexWhere((e) => e < 0);
@@ -138,7 +139,18 @@ class _EnsaioParcelaState extends State<EnsaioParcela> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Quanto sobra por mês no negócio', style: TextStyle(color: HH.suave, fontSize: 13)),
             const SizedBox(height: 4),
-            Text('${reaisCurto(sobra)} · média do Painel', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            const SizedBox(height: 6),
+            TextField(
+              controller: sobraCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(prefixText: 'R\$ ', hintText: 'Ex.: 600', fillColor: Colors.white),
+              onChanged: (v) {
+                st.sobraMensal = double.tryParse(v.replaceAll(',', '.')) ?? 0;
+                st.salvar();
+              },
+            ),
+            const SizedBox(height: 4),
+            const Text('Entradas menos gastos do negócio em um mês comum. O seu caixa ajuda a calcular.', style: TextStyle(fontSize: 12, color: HH.suave)),
             const Divider(height: 24, color: HH.borda),
             const Text('Parcela estimada · taxa de exemplo 2,9% a.m.', style: TextStyle(color: HH.suave, fontSize: 13)),
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -146,8 +158,11 @@ class _EnsaioParcelaState extends State<EnsaioParcela> {
               const Padding(padding: EdgeInsets.only(bottom: 5, left: 4), child: Text('/mês', style: TextStyle(color: HH.suave))),
             ]),
             const SizedBox(height: 8),
-            Text(cabe ? '✓ Cabe: usa ${(uso * 100).round()}% do que sobra' : 'Atenção: usa ${(uso * 100).round()}% do que sobra. Tente um valor menor ou mais meses.',
-                style: TextStyle(color: cabe ? HH.venda : HH.erro, fontWeight: FontWeight.w700)),
+            if (sobra <= 0)
+              const Text('Informe quanto sobra por mês para ver se a parcela cabe.', style: TextStyle(color: HH.suave, fontWeight: FontWeight.w600))
+            else
+              Text(cabe ? '✓ Cabe: usa ${(uso * 100).round()}% do que sobra' : 'Atenção: usa ${(uso * 100).round()}% do que sobra. Tente um valor menor ou mais meses.',
+                  style: TextStyle(color: cabe ? HH.venda : HH.erro, fontWeight: FontWeight.w700)),
           ]),
         ),
         Text('Guarde ${reais(semanal)} por semana', style: Theme.of(context).textTheme.titleMedium),
@@ -230,10 +245,10 @@ class Passaporte extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Column(children: [
             Linha('✓ Vínculo institucional', st.instituicao, corValor: HH.texto),
-            const Linha('✓ Termo de compromisso', '04/12/2026'),
+            const Linha('✓ Termo de compromisso', 'aceito no cadastro'),
             Linha('✓ Pontos de confiabilidade', '${st.pontos} · ${st.nivel}'),
             Linha('✓ Combinados cumpridos', '${combinados.length} (${combinados.isEmpty ? '-' : combinados.first.codigo})'),
-            const Linha('✓ Sobra média por mês', 'R\$ 640'),
+            Linha('✓ Sobra média por mês', st.sobraMensal > 0 ? reaisCurto(st.sobraMensal) : 'não informada'),
             Linha('✓ Ensaio da parcela', '${reaisCurto(parcela.roundToDouble())} · ${st.ensaio.where((e) => e > 0).length}/4', ultima: true),
           ]),
         ),
@@ -241,10 +256,11 @@ class Passaporte extends StatelessWidget {
           cor: HH.fundo,
           child: Row(children: [
             const Expanded(child: Text('Código de verificação', style: TextStyle(color: HH.suave))),
-            const Text('PC-HPWF3', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.5, color: HH.primTexto)),
+            Text(st.codigoPassaporte, style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.5, color: HH.primTexto)),
           ]),
         ),
-        Cartao(
+        if (st.sobraMensal > 0 && parcela <= st.sobraMensal * 0.35)
+          Cartao(
           cor: HH.vendaClara,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('✓ Pré-aprovado pela Cooperativa Crédito Delas', style: TextStyle(color: HH.venda, fontWeight: FontWeight.w700)),
@@ -254,9 +270,11 @@ class Passaporte extends StatelessWidget {
             Text('Taxa de exemplo 2,9% ao mês · parcela de ${reaisCurto(parcela.roundToDouble())} em ${st.mesesCredito} meses, o mesmo valor que você já provou que consegue pagar.', style: Theme.of(context).textTheme.bodyMedium),
           ]),
         ),
+        else
+          const Aviso('Para a pré-aprovação, informe no ensaio quanto sobra por mês e escolha uma parcela que use até um terço disso.', icone: Icons.info_outline),
         const Text('Instituição e taxas fictícias. Nada é contratado pelo app.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: HH.suave)),
       ],
-      rodape: HButton('Enviar à instituição', onTap: () => avisar(context, 'Passaporte enviado à Cooperativa Crédito Delas (demonstração).')),
+      rodape: HButton('Enviar à instituição', onTap: st.ensaioConcluido ? () => avisar(context, 'Passaporte enviado à Cooperativa Crédito Delas (demonstração).') : null),
     );
   }
 }

@@ -32,22 +32,24 @@ class _MinhaEmpresaState extends State<MinhaEmpresa> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Flexible(child: Text(st.negocio, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
+                Flexible(child: Text(st.nomeNegocio, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
                 const SizedBox(width: 8),
                 const Verificada(),
               ]),
-              Text('${st.nome} · ${st.area} · Ceilândia', style: Theme.of(context).textTheme.bodyMedium),
+              Text([st.nome, st.area, st.bairro].where((x) => x.trim().isNotEmpty).join(' · '), style: Theme.of(context).textTheme.bodyMedium),
             ]),
           ),
-          BotaoIcone(Icons.volume_up_outlined, rotulo: 'Ouvir esta tela', onTap: () => Voz.falar(context, 'Minha empresa. ${st.negocio}. ${st.pontos} pontos de confiabilidade, nível ${st.nivel}.')),
+          BotaoOuvir('Minha empresa. ${st.nomeNegocio}. ${st.pontos} pontos de confiança, nível ${st.nivel}.'),
         ]),
+        const SizedBox(height: 12),
+        HButton('Editar perfil', tipo: TipoBotao.contorno, icone: Icons.edit_outlined, compacto: true, onTap: () => Navigator.of(context).push(rota(const EditarPerfil()))),
         const SizedBox(height: 16),
         Cartao(
           padding: const EdgeInsets.symmetric(vertical: 12),
           onTap: () => Navigator.of(context).push(rota(const MeuPerfil())),
           child: Row(children: [
             _Num('${st.seguidoras}', 'Seguidoras'),
-            _Num('${st.conversas.where((c) => c.confirmada).length}', 'Combinado'),
+            _Num('${st.combinados}', st.combinados == 1 ? 'Combinado' : 'Combinados'),
             _Num('${st.pontos}', 'Confiança'),
           ]),
         ),
@@ -55,7 +57,7 @@ class _MinhaEmpresaState extends State<MinhaEmpresa> {
         const _Grupo('MEU NEGÓCIO'),
         _Item(Icons.receipt_long_outlined, 'Meu caixa', 'Lançamentos, estorno e limite do MEI', () => Navigator.of(context).push(rota(const Caixa()))),
         _Item(Icons.point_of_sale_outlined, 'Minhas vendas', 'Pagamento protegido de 7 dias', () => Navigator.of(context).push(rota(const MinhasVendas()))),
-        _Item(Icons.account_balance_outlined, 'Crédito justo', 'Passo 2 de 3', () => Navigator.of(context).push(rota(const CreditoJusto()))),
+        _Item(Icons.account_balance_outlined, 'Crédito justo', 'Passo ${st.passoCredito} de 3', () => Navigator.of(context).push(rota(const CreditoJusto()))),
         _Item(Icons.bar_chart_rounded, 'Painel do dinheiro', 'Entradas, saídas e meta', () => Navigator.of(context).push(rota(st.pro ? const Balanco() : const AssinaturaPro())), tag: st.pro ? null : 'PRO'),
         AnimatedSize(
           duration: const Duration(milliseconds: 260),
@@ -77,10 +79,6 @@ class _MinhaEmpresaState extends State<MinhaEmpresa> {
         const SizedBox(height: 16),
         if (!st.pro) HButton('Seja Premium', tipo: TipoBotao.secundario, icone: Icons.auto_awesome, onTap: () => Navigator.of(context).push(rota(const AssinaturaPro()))),
         const SizedBox(height: 8),
-        TextLink('Recomeçar a demonstração', cor: HH.suave, onTap: () async {
-          await st.recomecarDemonstracao();
-          if (context.mounted) Navigator.of(context).pushAndRemoveUntil(rota(const BoasVindas()), (_) => false);
-        }),
       ]),
     );
   }
@@ -220,7 +218,7 @@ class _AssinaturaProState extends State<AssinaturaPro> {
   }
 }
 
-// 22 · Balanço PRO e 23 · Lucro e perdas
+// 22 · Balanço PRO e 23 · Lucro e perdas (calculado do caixa)
 class Balanco extends StatefulWidget {
   const Balanco({super.key});
   @override
@@ -228,73 +226,81 @@ class Balanco extends StatefulWidget {
 }
 
 class _BalancoState extends State<Balanco> {
-  int periodo = 2; // 0 quinzena, 1 mês, 2 semestre, 3 ano
+  int periodo = 1; // 0 quinzena, 1 mês, 2 semestre, 3 ano
+  static const nomes = ['últimos 15 dias', 'este mês', 'últimos 6 meses', 'este ano'];
 
-  static const dados = [
-    ['Balanço: 1ª quinzena de dezembro', 'em andamento', 1180.0, 590.0, 'vs 2ª quinzena de novembro', 4],
-    ['Exemplo: mês com prejuízo (agosto)', '', 1920.0, 2560.0, 'vs julho', -12],
-    ['Balanço: 2º semestre de 2026', 'em andamento', 11300.0, 5650.0, 'vs 1º semestre', 3],
-    ['Balanço: 2026', 'em andamento', 22100.0, 10900.0, 'vs 2025', 18],
-  ];
+  bool _dentro(DateTime d) {
+    final h = DateTime.now();
+    switch (periodo) {
+      case 0:
+        return d.isAfter(h.subtract(const Duration(days: 15)));
+      case 1:
+        return d.year == h.year && d.month == h.month;
+      case 2:
+        return d.isAfter(DateTime(h.year, h.month - 5, 1));
+      default:
+        return d.year == h.year;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final d = dados[periodo];
-    final entrou = d[2] as double;
-    final saiu = d[3] as double;
+    final st = AppScope.of(context);
+    final lanc = st.caixa.where((l) => !l.estornado && l.tipo != TipoLanc.estorno && l.tipo != TipoLanc.troca && _dentro(l.data)).toList();
+    final entrou = lanc.where((l) => l.valor > 0).fold(0.0, (a, l) => a + l.valor);
+    final saiu = -lanc.where((l) => l.valor < 0).fold(0.0, (a, l) => a + l.valor);
     final lucro = entrou - saiu;
     final margem = entrou == 0 ? 0 : (lucro / entrou * 100).round();
+    final gastos = <String, double>{};
+    for (final l in lanc.where((l) => l.valor < 0)) {
+      gastos[l.descricao] = (gastos[l.descricao] ?? 0) + -l.valor;
+    }
+    final ordem = gastos.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     return Tela(
       topo: const Cabecalho('Balanço do dinheiro'),
       filhos: [
         Segmentado(opcoes: const ['Quinzena', 'Mês', 'Semestre', 'Ano'], atual: periodo, onChange: (i) => setState(() => periodo = i)),
-        Row(children: [
-          Expanded(child: Text(d[0] as String, style: Theme.of(context).textTheme.titleMedium)),
-          if ((d[1] as String).isNotEmpty) Tag(d[1] as String, tipo: TipoTag.neutra),
-        ]),
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(color: lucro >= 0 ? HH.vendaClara : HH.primClara, borderRadius: BorderRadius.circular(24)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(lucro >= 0 ? 'Lucro do período' : 'Prejuízo do período', style: const TextStyle(color: HH.suave)),
-            const SizedBox(height: 4),
-            Text(reaisCurto(lucro), style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: lucro >= 0 ? HH.venda : HH.erro)),
-            const SizedBox(height: 4),
-            if (lucro >= 0)
-              Text('Margem de $margem% · ${(d[5] as int) >= 0 ? '▲' : '▼'} ${(d[5] as int).abs()}% ${d[4]}', style: const TextStyle(fontWeight: FontWeight.w600))
-            else
-              const Text('Comprou batedeira e forno novos. É investimento: volta como lucro nos próximos meses.', style: TextStyle(height: 1.4)),
-          ]),
-        ),
-        Row(children: [
-          Expanded(child: _Caixinha('entrou (vendas)', reaisCurto(entrou), HH.venda)),
-          const SizedBox(width: 12),
-          Expanded(child: _Caixinha('saiu (custos e perdas)', reaisCurto(saiu), HH.erro)),
-        ]),
-        if (periodo == 1) ...[
-          const Secao('Lucro e perdas'),
+        Text('Balanço: ${nomes[periodo]}', style: Theme.of(context).textTheme.titleMedium),
+        if (lanc.isEmpty)
           Cartao(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Column(children: const [
-              Linha('(+) Vendas e serviços', 'R\$ 1.920', corValor: HH.venda),
-              Linha('(−) Equipamentos', 'R\$ 1.890'),
-              Linha('(−) Ingredientes', 'R\$ 420'),
-              Linha('(−) Embalagens', 'R\$ 130'),
-              Linha('(−) Contas', 'R\$ 120'),
-              Linha('(=) Prejuízo', '− R\$ 640', corValor: HH.erro, ultima: true, forte: true),
+            cor: HH.fundo,
+            child: Column(children: [
+              const Icon(Icons.bar_chart_rounded, color: HH.suave, size: 40),
+              const SizedBox(height: 8),
+              const Text('Ainda não há lançamentos neste período.', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              const Text('Registre vendas e gastos no seu caixa e o balanço aparece aqui sozinho.', textAlign: TextAlign.center, style: TextStyle(color: HH.suave)),
+              const SizedBox(height: 12),
+              HButton('Abrir meu caixa', compacto: true, onTap: () => Navigator.of(context).push(rota(const Caixa()))),
+            ]),
+          )
+        else ...[
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(color: lucro >= 0 ? HH.vendaClara : HH.primClara, borderRadius: BorderRadius.circular(24)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(lucro >= 0 ? 'Lucro do período' : 'Prejuízo do período', style: const TextStyle(color: HH.suave)),
+              const SizedBox(height: 4),
+              Text(reais(lucro), style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: lucro >= 0 ? HH.venda : HH.erro)),
+              const SizedBox(height: 4),
+              Text(lucro >= 0 ? 'Margem de $margem%' : 'Saiu mais do que entrou. Se foi compra de equipamento, é investimento: volta como lucro nos próximos meses.', style: const TextStyle(height: 1.4)),
             ]),
           ),
-          const Secao('Para onde foi o dinheiro'),
-          for (final g in const [['Equipamentos', 74], ['Ingredientes', 16], ['Embalagens', 5], ['Perdas', 2]])
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [Expanded(child: Text(g[0] as String)), Text('${g[1]}%', style: const TextStyle(fontWeight: FontWeight.w700))]),
-              const SizedBox(height: 6),
-              ClipRRect(borderRadius: BorderRadius.circular(9), child: LinearProgressIndicator(value: (g[1] as int) / 100, minHeight: 8, color: HH.prim, backgroundColor: HH.borda)),
-            ]),
-          const Aviso('Equipamentos é o seu maior gasto. Trocar ou comprar junto com outra empreendedora pode reduzir esse custo.', icone: Icons.lightbulb_outline),
-        ] else ...[
-          const Secao('Evolução por semestre'),
-          const _Barras(),
+          Row(children: [
+            Expanded(child: _Caixinha('entrou (vendas)', reais(entrou), HH.venda)),
+            const SizedBox(width: 12),
+            Expanded(child: _Caixinha('saiu (custos)', reais(saiu), HH.erro)),
+          ]),
+          if (ordem.isNotEmpty) ...[
+            const Secao('Para onde foi o dinheiro'),
+            for (final g in ordem.take(5))
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [Expanded(child: Text(g.key)), Text('${(g.value / saiu * 100).round()}% · ${reaisCurto(g.value)}', style: const TextStyle(fontWeight: FontWeight.w700))]),
+                const SizedBox(height: 6),
+                ClipRRect(borderRadius: BorderRadius.circular(9), child: LinearProgressIndicator(value: g.value / saiu, minHeight: 8, color: HH.prim, backgroundColor: HH.borda)),
+              ]),
+            Aviso('${ordem.first.key} é o seu maior gasto. Trocar ou comprar junto com outra empreendedora pode reduzir esse custo.', icone: Icons.lightbulb_outline),
+          ],
         ],
       ],
     );
@@ -312,46 +318,6 @@ class _Caixinha extends StatelessWidget {
           Text(r, style: const TextStyle(fontSize: 12, color: HH.suave)),
         ]),
       );
-}
-
-class _Barras extends StatelessWidget {
-  const _Barras();
-  @override
-  Widget build(BuildContext context) {
-    const sem = [['1º 25', 8.4, 4.2], ['2º 25', 12.6, 6.3], ['1º 26', 11.0, 5.5], ['2º 26', 11.3, 5.7]];
-    return Semantics(
-      label: 'Gráfico de entradas e saídas por semestre. Lucro: 4,2 mil, 6,3 mil, 5,5 mil e 5,7 mil reais.',
-      child: Cartao(
-        child: Column(children: [
-          SizedBox(
-            height: 160,
-            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              for (final s in sem)
-                Expanded(
-                  child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                    Text('+${s[2]}k', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: HH.venda)),
-                    const SizedBox(height: 4),
-                    Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                      Container(width: 14, height: (s[1] as double) * 9, decoration: BoxDecoration(color: HH.prim, borderRadius: BorderRadius.circular(4))),
-                      const SizedBox(width: 4),
-                      Container(width: 14, height: ((s[1] as double) - (s[2] as double)) * 9, decoration: BoxDecoration(color: HH.borda, borderRadius: BorderRadius.circular(4))),
-                    ]),
-                    const SizedBox(height: 6),
-                    Text(s[0] as String, style: const TextStyle(fontSize: 11, color: HH.suave)),
-                  ]),
-                ),
-            ]),
-          ),
-          const SizedBox(height: 10),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Container(width: 10, height: 10, color: HH.prim), const SizedBox(width: 6), const Text('Entrou', style: TextStyle(fontSize: 12)),
-            const SizedBox(width: 16),
-            Container(width: 10, height: 10, color: HH.borda), const SizedBox(width: 6), const Text('Saiu', style: TextStyle(fontSize: 12)),
-          ]),
-        ]),
-      ),
-    );
-  }
 }
 
 // 26 · Meu perfil (portfólio)
@@ -377,32 +343,124 @@ class _MeuPerfilState extends State<MeuPerfil> {
     avisar(context, capa ? 'Capa atualizada!' : 'Foto de perfil atualizada!');
   }
 
-  Future<void> _postar(BuildContext context) async {
-    final f = await EscolherFoto.abrir(context, titulo: 'Postar trabalho');
-    if (f == null || !context.mounted) return;
-    final titulo = TextEditingController();
+  Future<String?> _nome(BuildContext context, String foto, {String inicial = '', String titulo = 'Nome do trabalho'}) async {
+    final ctrl = TextEditingController(text: inicial);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text('Nome do trabalho'),
+        title: Text(titulo),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Foto(f, height: 140, width: double.infinity, raio: 14),
+          Foto(foto, height: 140, width: double.infinity, raio: 14),
           const SizedBox(height: 12),
-          TextField(controller: titulo, autofocus: true, decoration: const InputDecoration(hintText: 'Ex.: Bolo de aniversário')),
+          TextField(controller: ctrl, autofocus: true, decoration: const InputDecoration(hintText: 'Ex.: Bolo de aniversário')),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), style: FilledButton.styleFrom(backgroundColor: HH.prim), child: const Text('Postar')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), style: FilledButton.styleFrom(backgroundColor: HH.prim), child: const Text('Salvar')),
         ],
       ),
     );
-    if (ok == true && context.mounted) {
-      AppScope.read(context).adicionarTrabalho(f, titulo.text.trim().isEmpty ? 'Novo trabalho' : titulo.text.trim());
+    if (ok != true) return null;
+    return ctrl.text.trim().isEmpty ? 'Novo trabalho' : ctrl.text.trim();
+  }
+
+  Future<void> _postar(BuildContext context) async {
+    final f = await EscolherFoto.abrir(context, titulo: 'Postar trabalho');
+    if (f == null || !context.mounted) return;
+    final t = await _nome(context, f);
+    if (t != null && context.mounted) {
+      AppScope.read(context).adicionarTrabalho(f, t);
       setState(() => aba = 0);
       avisar(context, 'Trabalho postado no seu portfólio!');
     }
   }
+
+  Future<bool> _confirmarExclusao(BuildContext context, String oque) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: Text('Excluir $oque?'),
+        content: const Text('Isso não pode ser desfeito.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), style: FilledButton.styleFrom(backgroundColor: HH.erro), child: const Text('Excluir')),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  /// Opções de um trabalho do portfólio: editar nome, trocar foto ou excluir.
+  Future<void> _opcoesTrabalho(BuildContext context, int k) async {
+    final st = AppScope.read(context);
+    final item = st.portfolio[k];
+    final acao = await showModalBottomSheet<String>(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(item['t'] as String, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Editar nome'), onTap: () => Navigator.of(ctx).pop('nome')),
+            ListTile(leading: const Icon(Icons.photo_library_outlined), title: const Text('Trocar foto'), onTap: () => Navigator.of(ctx).pop('foto')),
+            ListTile(leading: const Icon(Icons.delete_outline, color: HH.erro), title: const Text('Excluir trabalho', style: TextStyle(color: HH.erro)), onTap: () => Navigator.of(ctx).pop('excluir')),
+          ]),
+        ),
+      ),
+    );
+    if (!context.mounted || acao == null) return;
+    if (acao == 'nome') {
+      final t = await _nome(context, item['f'] as String, inicial: item['t'] as String, titulo: 'Editar trabalho');
+      if (t != null) {
+        item['t'] = t;
+        st.salvar();
+      }
+    } else if (acao == 'foto') {
+      final f = await EscolherFoto.abrir(context, titulo: 'Trocar foto');
+      if (f != null) {
+        item['f'] = f;
+        st.salvar();
+      }
+    } else if (await _confirmarExclusao(context, 'este trabalho')) {
+      st.portfolio.removeAt(k);
+      st.salvar();
+      if (context.mounted) avisar(context, 'Trabalho excluído.');
+    }
+  }
+
+  /// Opções de um anúncio: editar ou excluir.
+  Future<void> _opcoesAnuncio(BuildContext context, int k) async {
+    final st = AppScope.read(context);
+    final a = st.anuncios[k];
+    final acao = await showModalBottomSheet<String>(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(a['t'] as String, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Editar anúncio'), onTap: () => Navigator.of(ctx).pop('editar')),
+            ListTile(leading: const Icon(Icons.delete_outline, color: HH.erro), title: const Text('Excluir anúncio', style: TextStyle(color: HH.erro)), onTap: () => Navigator.of(ctx).pop('excluir')),
+          ]),
+        ),
+      ),
+    );
+    if (!context.mounted || acao == null) return;
+    if (acao == 'editar') {
+      await Navigator.of(context).push(rota(EditarAnuncio(k)));
+    } else if (await _confirmarExclusao(context, 'este anúncio')) {
+      st.anuncios.removeAt(k);
+      st.salvar();
+      if (context.mounted) avisar(context, 'Anúncio excluído.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final st = AppScope.of(context);
@@ -412,7 +470,9 @@ class _MeuPerfilState extends State<MeuPerfil> {
           Stack(clipBehavior: Clip.none, children: [
             GestureDetector(
               onTap: () => _trocar(context, capa: true),
-              child: Foto(st.fotoCapa ?? Fotos.doces, height: 150, width: double.infinity, descricao: 'Capa do perfil'),
+              child: st.fotoCapa != null
+                  ? Foto(st.fotoCapa!, height: 150, width: double.infinity, descricao: 'Capa do perfil')
+                  : Container(height: 150, width: double.infinity, color: HH.primClara, alignment: Alignment.center, child: const Text('Toque para adicionar uma capa', style: TextStyle(color: HH.primTexto, fontWeight: FontWeight.w700))),
             ),
             Positioned(left: 16, top: 12, child: BotaoIcone(Icons.arrow_back_ios_new_rounded, rotulo: 'Voltar', onTap: () => Navigator.of(context).pop())),
             Positioned(right: 16, top: 12, child: BotaoIcone(Icons.photo_camera_outlined, rotulo: 'Trocar capa', onTap: () => _trocar(context, capa: true))),
@@ -434,59 +494,75 @@ class _MeuPerfilState extends State<MeuPerfil> {
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [Text(st.negocio, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)), const SizedBox(width: 8), const Verificada()]),
-              const Text('@doceencanto · Ceilândia', style: TextStyle(color: HH.suave)),
+              Row(children: [Flexible(child: Text(st.nomeNegocio, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800))), const SizedBox(width: 8), const Verificada()]),
+              Text([if (st.arroba.isNotEmpty) '@${st.arroba.replaceAll('@', '')}', if (st.bairro.isNotEmpty) st.bairro, st.area].join(' · '), style: const TextStyle(color: HH.suave)),
               const SizedBox(height: 8),
-              const Text('Bolos e doces artesanais para festas desde 2019.', style: TextStyle(fontSize: 15)),
+              Text(st.bio.trim().isEmpty ? 'Conte em uma frase o que você faz. Toque em Editar perfil.' : st.bio, style: TextStyle(fontSize: 15, color: st.bio.trim().isEmpty ? HH.suave : HH.texto)),
               const SizedBox(height: 16),
               Cartao(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Row(children: [
                   _Num('${st.seguidoras}', 'Seguidoras'),
-                  _Num('${st.conversas.where((c) => c.confirmada).length}', 'Combinado'),
+                  _Num('${st.combinados}', st.combinados == 1 ? 'Combinado' : 'Combinados'),
                   _Num('${st.pontos}', 'Confiança'),
                 ]),
               ),
               const SizedBox(height: 16),
+              HButton('Editar perfil', tipo: TipoBotao.contorno, icone: Icons.edit_outlined, onTap: () => Navigator.of(context).push(rota(const EditarPerfil()))),
+              const SizedBox(height: 10),
               Row(children: [
-                Expanded(child: HButton('Postar trabalho', tipo: TipoBotao.contorno, icone: Icons.add_a_photo_outlined, onTap: () => _postar(context))),
+                Expanded(child: HButton('Postar trabalho', tipo: TipoBotao.secundario, icone: Icons.add_a_photo_outlined, onTap: () => _postar(context))),
                 const SizedBox(width: 12),
                 Expanded(child: HButton(st.pro ? 'PRO ativo' : 'Ser PRO', icone: Icons.auto_awesome, onTap: st.pro ? null : () => Navigator.of(context).push(rota(const AssinaturaPro())))),
               ]),
               const SizedBox(height: 20),
               Segmentado(opcoes: const ['Portfólio', 'Meus anúncios'], atual: aba, onChange: (i) => setState(() => aba = i)),
               const SizedBox(height: 16),
-              if (aba == 0)
+              if (aba == 0 && st.portfolio.isEmpty)
+                _Vazio(Icons.photo_library_outlined, 'Seu portfólio está vazio', 'Poste fotos dos seus trabalhos para as parceiras conhecerem o que você faz.', 'Postar trabalho', () => _postar(context))
+              else if (aba == 0)
                 GridView.count(
                   crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 0.95,
                   children: [
                     for (var k = 0; k < st.portfolio.length; k++)
-                      Entrar(atraso: k * 60, child: _Trabalho(st.portfolio[k]['f'] as String, st.portfolio[k]['t'] as String, (st.portfolio[k]['v'] as num).toInt())),
+                      Entrar(
+                        atraso: k * 60,
+                        child: GestureDetector(
+                          onTap: () => _opcoesTrabalho(context, k),
+                          onLongPress: () => _opcoesTrabalho(context, k),
+                          child: _Trabalho(st.portfolio[k]['f'] as String, st.portfolio[k]['t'] as String),
+                        ),
+                      ),
                   ],
                 )
+              else if (st.anuncios.isEmpty)
+                _Vazio(Icons.campaign_outlined, 'Nenhum anúncio ainda', 'Anuncie um serviço para trocar ou vender.', 'Criar anúncio', () => Navigator.of(context).push(rota(const CriarAnuncio())))
               else
                 Column(children: [
-                  for (final a in st.anuncios)
+                  for (var k = 0; k < st.anuncios.length; k++)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: Cartao(
                         padding: EdgeInsets.zero,
+                        onTap: () => _opcoesAnuncio(context, k),
                         child: Row(children: [
-                          Foto(a['f'] as String, width: 96, height: 96),
+                          Foto(st.anuncios[k]['f'] as String, width: 96, height: 96),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Tag(a['troca'] == true ? 'Troca' : 'Venda', tipo: a['troca'] == true ? TipoTag.troca : TipoTag.venda),
+                              Tag(st.anuncios[k]['troca'] == true ? 'Troca' : 'Venda', tipo: st.anuncios[k]['troca'] == true ? TipoTag.troca : TipoTag.venda),
                               const SizedBox(height: 6),
-                              Text(a['t'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
-                              Text(a['troca'] == true ? 'Troca por: ${a['q']}' : '${reaisCurto((a['v'] as num).toDouble())} por serviço',
-                                  style: TextStyle(color: a['troca'] == true ? HH.primTexto : HH.venda, fontSize: 13)),
+                              Text(st.anuncios[k]['t'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+                              Text(st.anuncios[k]['troca'] == true ? 'Troca por: ${st.anuncios[k]['q']}' : '${reaisCurto((st.anuncios[k]['v'] as num).toDouble())} por serviço',
+                                  style: TextStyle(color: st.anuncios[k]['troca'] == true ? HH.primTexto : HH.venda, fontSize: 13)),
                             ]),
                           ),
+                          const Padding(padding: EdgeInsets.only(right: 8), child: Icon(Icons.more_vert, color: HH.suave)),
                         ]),
                       ),
                     ),
                 ]),
+              if (aba == 0 && st.portfolio.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 10), child: Text('Toque em um trabalho para editar ou excluir.', style: TextStyle(fontSize: 12, color: HH.suave))),
             ]),
           ),
         ]),
@@ -495,25 +571,217 @@ class _MeuPerfilState extends State<MeuPerfil> {
   }
 }
 
+class _Vazio extends StatelessWidget {
+  final IconData icone;
+  final String titulo, texto, botao;
+  final VoidCallback onTap;
+  const _Vazio(this.icone, this.titulo, this.texto, this.botao, this.onTap);
+  @override
+  Widget build(BuildContext context) => Cartao(
+        cor: HH.fundo,
+        child: Column(children: [
+          Icon(icone, color: HH.suave, size: 40),
+          const SizedBox(height: 8),
+          Text(titulo, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+          const SizedBox(height: 4),
+          Text(texto, textAlign: TextAlign.center, style: const TextStyle(color: HH.suave)),
+          const SizedBox(height: 12),
+          HButton(botao, compacto: true, onTap: onTap),
+        ]),
+      );
+}
+
 class _Trabalho extends StatelessWidget {
   final String foto, titulo;
-  final int views;
-  const _Trabalho(this.foto, this.titulo, this.views);
+  const _Trabalho(this.foto, this.titulo);
   @override
   Widget build(BuildContext context) => ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: Stack(fit: StackFit.expand, children: [
           Foto(foto, descricao: titulo),
           const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.center, colors: [Color(0x99000000), Color(0x00000000)]))),
-          Positioned(
-            left: 10, top: 10, right: 10,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(titulo, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-              Text(views > 0 ? '▶ $views' : 'novo', style: const TextStyle(color: Colors.white, fontSize: 12)),
-            ]),
-          ),
+          Positioned(left: 10, top: 10, right: 34, child: Text(titulo, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700))),
+          const Positioned(right: 6, top: 6, child: Icon(Icons.more_vert, color: Colors.white)),
         ]),
       );
+}
+
+// Editar perfil: foto, capa, dados da conta e da empresa, excluir conta
+class EditarPerfil extends StatefulWidget {
+  const EditarPerfil({super.key});
+  @override
+  State<EditarPerfil> createState() => _EditarPerfilState();
+}
+
+class _EditarPerfilState extends State<EditarPerfil> {
+  late final st = AppScope.read(context);
+  late final nome = TextEditingController(text: st.nome);
+  late final negocio = TextEditingController(text: st.negocio);
+  late final arroba = TextEditingController(text: st.arroba);
+  late final bairro = TextEditingController(text: st.bairro);
+  late final bio = TextEditingController(text: st.bio);
+  late final email = TextEditingController(text: st.email);
+  late final celular = TextEditingController(text: st.celular);
+  late String area = st.area;
+  late String modo = st.modoNegociar;
+  late String? foto = st.fotoPerfil;
+  late String? capa = st.fotoCapa;
+  static const areas = ['Alimentação', 'Fotografia', 'Costura', 'Beleza', 'Redes sociais', 'Outro'];
+
+  String? get erroEmail {
+    final v = email.text.trim();
+    if (v.isEmpty) return null;
+    return RegExp(r'^[\w.+-]+@[\w-]+\.[\w.]{2,}$').hasMatch(v) ? null : 'E-mail incompleto, como seunome@email.com';
+  }
+
+  Widget _campo(String rotulo, TextEditingController c, {String? dica, int linhas = 1, TextInputType? teclado, String? erro, int? max}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Rotulo(rotulo),
+        TextField(
+          controller: c, maxLines: linhas, minLines: 1, keyboardType: teclado, maxLength: max,
+          textCapitalization: teclado == null ? TextCapitalization.sentences : TextCapitalization.none,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(hintText: dica, errorText: erro),
+        ),
+      ]);
+
+  Future<void> _excluirConta() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Text('Excluir sua conta?'),
+        content: const Text('Seu perfil, fotos, anúncios, caixa e histórico serão apagados deste celular. Isso não pode ser desfeito.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), style: FilledButton.styleFrom(backgroundColor: HH.erro), child: const Text('Excluir conta')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await st.excluirConta();
+    if (mounted) Navigator.of(context).pushAndRemoveUntil(rota(const BoasVindas()), (_) => false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final podeSalvar = nome.text.trim().isNotEmpty && negocio.text.trim().isNotEmpty && erroEmail == null;
+    return Tela(
+      topo: const Cabecalho('Editar perfil'),
+      filhos: [
+        Rotulo('Foto de capa'),
+        CampoFoto(foto: capa, altura: 120, texto: 'Adicionar capa', onEscolher: (f) => setState(() => capa = f)),
+        Row(children: [
+          GestureDetector(
+            onTap: () async {
+              final f = await EscolherFoto.abrir(context, titulo: 'Foto de perfil');
+              if (f != null) setState(() => foto = f);
+            },
+            child: Stack(children: [
+              Avatar(foto: foto, iniciais: nome.text.trim().isEmpty ? 'EU' : nome.text.trim()[0].toUpperCase(), tamanho: 76, cor: HH.rosaClaro),
+              Positioned(right: 0, bottom: 0, child: Container(width: 26, height: 26, decoration: BoxDecoration(color: HH.prim, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)), child: const Icon(Icons.camera_alt, size: 14, color: Colors.white))),
+            ]),
+          ),
+          const SizedBox(width: 16),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Foto de perfil', style: TextStyle(fontWeight: FontWeight.w700)),
+            const Text('Uma foto sua, de rosto, passa mais confiança.', style: TextStyle(fontSize: 13, color: HH.suave)),
+            if (foto != null) TextLink('Remover foto', cor: HH.erro, onTap: () => setState(() => foto = null)),
+          ])),
+        ]),
+        _campo('Seu nome', nome, dica: 'Nome e sobrenome'),
+        _campo('Nome do negócio', negocio, dica: 'Ex.: Doces da Ana'),
+        _campo('Descrição', bio, dica: 'O que você faz, desde quando, para quem', linhas: 3, max: 160),
+        Row(children: [
+          Expanded(child: _campo('Instagram', arroba, dica: '@seunegocio', teclado: TextInputType.text)),
+          const SizedBox(width: 12),
+          Expanded(child: _campo('Bairro', bairro, dica: 'Ex.: Ceilândia')),
+        ]),
+        const Rotulo('O que você faz?'),
+        Wrap(spacing: 8, runSpacing: 8, children: [for (final a in areas) Pilula(a, ativa: area == a, onTap: () => setState(() => area = a))]),
+        const Rotulo('Como você quer negociar?'),
+        Wrap(spacing: 8, children: [for (final m in ['Trocar', 'Vender', 'Os dois']) Pilula(m, ativa: modo == m, onTap: () => setState(() => modo = m))]),
+        const Divider(color: HH.borda),
+        const Text('CONTA', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: HH.suave, letterSpacing: 0.8)),
+        _campo('E-mail', email, dica: 'seunome@email.com', teclado: TextInputType.emailAddress, erro: erroEmail),
+        _campo('Celular', celular, dica: '(61) 99999-0000', teclado: TextInputType.phone),
+        Cartao(
+          cor: HH.fundo,
+          child: Row(children: [
+            const Icon(Icons.verified_rounded, color: HH.azul),
+            const SizedBox(width: 10),
+            Expanded(child: Text('Vínculo verificado: ${st.instituicao}', style: const TextStyle(fontWeight: FontWeight.w600))),
+          ]),
+        ),
+        TextLink('Excluir minha conta', cor: HH.erro, onTap: _excluirConta),
+      ],
+      rodape: HButton('Salvar alterações', onTap: podeSalvar
+          ? () {
+              st.nome = nome.text.trim();
+              st.negocio = negocio.text.trim();
+              st.arroba = arroba.text.trim().replaceAll('@', '');
+              st.bairro = bairro.text.trim();
+              st.bio = bio.text.trim();
+              st.email = email.text.trim();
+              st.celular = celular.text.trim();
+              st.area = area;
+              st.modoNegociar = modo;
+              st.fotoPerfil = foto;
+              st.fotoCapa = capa;
+              st.salvar();
+              Navigator.of(context).pop();
+              avisar(context, 'Perfil atualizado!');
+            }
+          : null),
+    );
+  }
+}
+
+// Editar anúncio
+class EditarAnuncio extends StatefulWidget {
+  final int indice;
+  const EditarAnuncio(this.indice, {super.key});
+  @override
+  State<EditarAnuncio> createState() => _EditarAnuncioState();
+}
+
+class _EditarAnuncioState extends State<EditarAnuncio> {
+  late final a = AppScope.read(context).anuncios[widget.indice];
+  late final titulo = TextEditingController(text: a['t'] as String);
+  late final quero = TextEditingController(text: (a['q'] ?? '') as String);
+  late final valor = TextEditingController(text: (a['v'] as num).toStringAsFixed(0));
+  late bool troca = a['troca'] == true;
+  late String? foto = a['f'] as String?;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = double.tryParse(valor.text.replaceAll(',', '.')) ?? 0;
+    return Tela(
+      topo: const Cabecalho('Editar anúncio'),
+      filhos: [
+        CampoFoto(foto: foto, onEscolher: (f) => setState(() => foto = f)),
+        Segmentado(opcoes: const ['Trocar', 'Vender'], atual: troca ? 0 : 1, onChange: (i) => setState(() => troca = i == 0)),
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Rotulo('Serviço'), TextField(controller: titulo, onChanged: (_) => setState(() {}))]),
+        if (troca) Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Rotulo('O que você quer em troca'), TextField(controller: quero)]),
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Rotulo(troca ? 'Quanto custaria sem troca' : 'Preço'),
+          TextField(controller: valor, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: const InputDecoration(prefixText: 'R\$ ')),
+        ]),
+      ],
+      rodape: HButton('Salvar anúncio', onTap: titulo.text.trim().isNotEmpty && v > 0
+          ? () {
+              final st = AppScope.read(context);
+              a['t'] = titulo.text.trim();
+              a['q'] = quero.text.trim().toLowerCase();
+              a['v'] = v;
+              a['troca'] = troca;
+              if (foto != null) a['f'] = foto;
+              st.salvar();
+              Navigator.of(context).pop();
+              avisar(context, 'Anúncio atualizado!');
+            }
+          : null),
+    );
+  }
 }
 
 // 30 · Selos e destaque
@@ -522,17 +790,17 @@ class Selos extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = AppScope.of(context);
+    final s = st.selosConquistados;
     final lista = [
-      ['seguranca', Icons.shield_outlined, 'Segurança Digital', st.temSeguranca ? 'Conquistado' : 'Faça o mini-curso (4 de 5 acertos)'],
-      ['rede10', Icons.swap_horiz_rounded, 'Rede de 10', 'Conquistado'],
-      ['embaixadora', Icons.campaign_outlined, 'Embaixadora', 'Conquistado'],
-      ['bem', Icons.star_outline_rounded, 'Bem avaliada', 'Conquistado'],
-      ['contas', Icons.check_circle_outline, 'Contas em dia', 'Conquistado'],
-      ['apoiadora', Icons.volunteer_activism_outlined, 'Apoiadora social', '${reais(st.doadoOngs)} de R\$ 20 para ONGs'],
+      ['seguranca', Icons.shield_outlined, 'Segurança Digital', s['seguranca']! ? 'Conquistado' : 'Faça o mini-curso (4 de 5 acertos)'],
+      ['rede10', Icons.swap_horiz_rounded, 'Rede de 10', s['rede10']! ? 'Conquistado' : '${st.combinados} de 10 trocas'],
+      ['embaixadora', Icons.campaign_outlined, 'Embaixadora', s['embaixadora']! ? 'Conquistado' : '${st.indicadas} de 10 indicadas'],
+      ['bem', Icons.star_outline_rounded, 'Bem avaliada', s['bem']! ? 'Conquistado' : '${st.avaliacoesRecebidas.length} de 5 avaliações (nota 4,5+)'],
+      ['contas', Icons.check_circle_outline, 'Contas em dia', s['contas']! ? 'Conquistado' : '${st.mesesComLancamento} de 6 meses com lançamentos'],
+      ['apoiadora', Icons.volunteer_activism_outlined, 'Apoiadora social', s['apoiadora']! ? 'Conquistado' : '${reais(st.doadoOngs + st.creditosDoados)} de R\$ 20 para ONGs'],
     ];
-    final tem = (String id) => id == 'seguranca' ? st.temSeguranca : (id == 'apoiadora' ? st.doadoOngs >= 20 : st.selos.contains(id));
-    final qtd = lista.where((s) => tem(s[0] as String)).length;
-    final pts = Regras.destaque(indicador: st.indicadorFinanceiro, selos: qtd, nota: st.notaMedia);
+    final pts = st.destaque;
+    final emDestaque = pts >= Regras.pontosDestaque;
     return Tela(
       topo: const Cabecalho('Selos e destaque'),
       filhos: [
@@ -541,43 +809,43 @@ class Selos extends StatelessWidget {
           decoration: BoxDecoration(color: HH.primClara, borderRadius: BorderRadius.circular(24)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Icon(pts >= Regras.pontosDestaque ? Icons.trending_up_rounded : Icons.flag_outlined, color: HH.primTexto),
+              Icon(emDestaque ? Icons.trending_up_rounded : Icons.flag_outlined, color: HH.primTexto),
               const SizedBox(width: 8),
-              Expanded(child: Text(pts >= Regras.pontosDestaque ? 'Seu perfil está em destaque' : 'Quase em destaque', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: HH.primTexto))),
+              Expanded(child: Text(emDestaque ? 'Seu perfil está em destaque' : (pts >= 100 ? 'Quase em destaque' : 'Comece a ganhar destaque'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: HH.primTexto))),
             ]),
             const SizedBox(height: 12),
             ClipRRect(borderRadius: BorderRadius.circular(9), child: LinearProgressIndicator(value: min(1.0, pts / Regras.pontosDestaque), minHeight: 8, color: HH.prim, backgroundColor: Colors.white)),
             const SizedBox(height: 10),
             Text(
-              pts >= Regras.pontosDestaque
+              emDestaque
                   ? 'Você aparece primeiro no Explorar e nas cartas. Continue com selos, boas avaliações e contas em dia para manter.'
-                  : 'Ganhe mais selos e boas avaliações para aparecer primeiro no Explorar e nas cartas.',
+                  : 'Ganhe selos, boas avaliações e mantenha o caixa em dia para aparecer primeiro no Explorar e nas cartas.',
               style: const TextStyle(fontSize: 13, height: 1.4),
             ),
           ]),
         ),
-        Text('SEUS SELOS · $qtd DE 6', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: HH.suave, letterSpacing: 0.8)),
+        Text('SEUS SELOS · ${st.qtdSelos} DE 6', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: HH.suave, letterSpacing: 0.8)),
         GridView.count(
-          crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 1.15,
+          crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 1.05,
           children: [
-            for (final s in lista)
+            for (final x in lista)
               Cartao(
-                cor: tem(s[0] as String) ? HH.sup : HH.fundo,
-                onTap: s[0] == 'seguranca' && !st.temSeguranca ? () => Navigator.of(context).push(rota(const MiniCursoSeguranca())) : null,
+                cor: s[x[0]]! ? HH.sup : HH.fundo,
+                onTap: x[0] == 'seguranca' && !s['seguranca']! ? () => Navigator.of(context).push(rota(const MiniCursoSeguranca())) : null,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Container(
                     width: 40, height: 40,
-                    decoration: BoxDecoration(color: tem(s[0] as String) ? HH.prim : HH.borda, shape: BoxShape.circle),
-                    child: Icon(s[1] as IconData, color: tem(s[0] as String) ? Colors.white : HH.suave, size: 20),
+                    decoration: BoxDecoration(color: s[x[0]]! ? HH.prim : HH.borda, shape: BoxShape.circle),
+                    child: Icon(x[1] as IconData, color: s[x[0]]! ? Colors.white : HH.suave, size: 20),
                   ),
                   const Spacer(),
-                  Text(s[2] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  Text(s[3] as String, style: TextStyle(fontSize: 12, color: tem(s[0] as String) ? HH.venda : HH.suave)),
+                  Text(x[2] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(x[3] as String, style: TextStyle(fontSize: 12, color: s[x[0]]! ? HH.venda : HH.suave)),
                 ]),
               ),
           ],
         ),
-        const Aviso('Embaixadora: você já trouxe 10 empreendedoras. Convide mais e ajude a rede a crescer.', icone: Icons.campaign_outlined),
+        const Aviso('Cada selo segue um critério: curso, trocas, indicações, avaliações, contas em dia e doações. Ninguém compra selo.', icone: Icons.info_outline),
       ],
     );
   }
@@ -604,7 +872,7 @@ class _ImpactoState extends State<Impacto> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Você já destinou', style: TextStyle(color: HH.suave)),
             Text(reais(st.doadoOngs), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: HH.venda)),
-            const Text('a ONGs e 8,8 créditos em serviços doados.'),
+            Text('a ONGs e ${st.creditosDoados.toStringAsFixed(1).replaceAll('.', ',')} créditos em serviços doados.'),
           ]),
         ),
         const Secao('Como funciona'),
@@ -643,7 +911,7 @@ class _ImpactoState extends State<Impacto> {
           ),
         const Text('Causas de exemplo. Prestação de contas aberta no app.', style: TextStyle(fontSize: 12, color: HH.suave)),
       ],
-      rodape: HButton(st.votou ? 'Voto confirmado' : 'Confirmar meu voto', onTap: st.votou
+      rodape: HButton(st.votou ? 'Voto confirmado' : 'Confirmar meu voto', onTap: st.votou || st.votoOng.isEmpty
           ? null
           : () {
               st.votou = true;
@@ -662,9 +930,9 @@ class VendaProtegida extends StatefulWidget {
 }
 
 class _VendaProtegidaState extends State<VendaProtegida> {
-  final item = TextEditingController(text: 'Kit de 50 doces');
-  final cliente = TextEditingController(text: 'Paula');
-  final valor = TextEditingController(text: '100');
+  final item = TextEditingController();
+  final cliente = TextEditingController();
+  final valor = TextEditingController();
 
   @override
   Widget build(BuildContext context) {
@@ -675,13 +943,13 @@ class _VendaProtegidaState extends State<VendaProtegida> {
     return Tela(
       topo: const Cabecalho('Nova venda'),
       filhos: [
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Rotulo('O que você vendeu'), TextField(controller: item, onChanged: (_) => setState(() {}))]),
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Rotulo('O que você vendeu'), TextField(controller: item, onChanged: (_) => setState(() {}), decoration: const InputDecoration(hintText: 'Ex.: Kit de 50 doces'))]),
         Row(children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Rotulo('Cliente'), TextField(controller: cliente, onChanged: (_) => setState(() {}))])),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Rotulo('Cliente'), TextField(controller: cliente, onChanged: (_) => setState(() {}), decoration: const InputDecoration(hintText: 'Nome'))])),
           const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Rotulo('Valor'),
-            TextField(controller: valor, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: const InputDecoration(prefixText: 'R\$ ')),
+            TextField(controller: valor, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: const InputDecoration(prefixText: 'R\$ ', hintText: '0')),
           ])),
         ]),
         const Secao('Quanto você recebe'),
@@ -689,7 +957,7 @@ class _VendaProtegidaState extends State<VendaProtegida> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Column(children: [
             Linha('Valor da venda', reais(v)),
-            Linha('Taxa HerHub (${(calc.percentual * 100).round()}% no plano ${st.pro ? 'PRO' : 'grátis'})', '− ${reais(calc.taxa)}'),
+            Linha('Taxa Dona (${(calc.percentual * 100).round()}% no plano ${st.pro ? 'PRO' : 'grátis'})', '− ${reais(calc.taxa)}'),
             Linha('Você recebe', reais(calc.recebe), corValor: HH.venda, forte: true, ultima: true),
           ]),
         ),
@@ -761,6 +1029,8 @@ class MinhasVendas extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(child: _Caixinha('Liberado · já na sua conta', reais(liberado), HH.venda)),
         ]),
+        if (st.vendas.isEmpty)
+          _Vazio(Icons.point_of_sale_outlined, 'Nenhuma venda ainda', 'Quando você vender pelo app, o dinheiro fica guardado 7 dias e aparece aqui.', 'Registrar uma venda', () => Navigator.of(context).push(rota(const VendaProtegida()))),
         for (final v in st.vendas)
           Cartao(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -854,7 +1124,9 @@ class Caixa extends StatelessWidget {
             const Text('Soma vendas + trocas, como pede a contadora. Avisamos quando chegar em 80%.', style: TextStyle(fontSize: 12, color: HH.suave)),
           ]),
         ),
-        const Text('LANÇAMENTOS DE DEZEMBRO', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: HH.suave, letterSpacing: 0.8)),
+        const Text('LANÇAMENTOS', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: HH.suave, letterSpacing: 0.8)),
+        if (st.caixa.isEmpty)
+          _Vazio(Icons.receipt_long_outlined, 'Seu caixa está vazio', 'Anote cada entrada e saída do negócio. Vendas pelo app e trocas entram sozinhas.', 'Novo lançamento', () => _novo(context)),
         for (final l in st.caixa)
           Container(
             padding: const EdgeInsets.symmetric(vertical: 10),

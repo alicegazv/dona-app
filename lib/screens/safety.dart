@@ -14,7 +14,7 @@ class CentralSeguranca extends StatefulWidget {
 }
 
 class _CentralSegurancaState extends State<CentralSeguranca> {
-  final codigo = TextEditingController(text: 'HH-7K2P');
+  final codigo = TextEditingController(text: '');
   String? resultado;
   bool? valido;
 
@@ -23,8 +23,8 @@ class _CentralSegurancaState extends State<CentralSeguranca> {
     final c = codigo.text.trim().toUpperCase();
     if (c.startsWith('PC-')) {
       setState(() {
-        valido = c == 'PC-HPWF3';
-        resultado = valido! ? '${st.nome} (${st.negocio}) · passaporte de crédito verdadeiro, emitido pelo HerHub.' : 'Não encontramos esse passaporte. Não feche negócio.';
+        valido = c == st.codigoPassaporte && st.ensaioConcluido;
+        resultado = valido! ? '${st.nome} (${st.negocio}) · passaporte de crédito verdadeiro, emitido pela Dona.' : 'Não encontramos esse passaporte. Não feche negócio.';
       });
       return;
     }
@@ -50,9 +50,9 @@ class _CentralSegurancaState extends State<CentralSeguranca> {
       topo: const Cabecalho('Segurança'),
       filhos: [
         Text('Verificar um código', style: Theme.of(context).textTheme.titleLarge),
-        Text('Confira um combinado (HH-...) antes de pagar, ou um passaporte de crédito (PC-...).', style: Theme.of(context).textTheme.bodyMedium),
+        Text('Confira um combinado (DN-...) antes de pagar, ou um passaporte de crédito (PC-...).', style: Theme.of(context).textTheme.bodyMedium),
         Row(children: [
-          Expanded(child: TextField(controller: codigo, textCapitalization: TextCapitalization.characters, onSubmitted: (_) => _verificar(), decoration: const InputDecoration(hintText: 'HH-XXXX'))),
+          Expanded(child: TextField(controller: codigo, textCapitalization: TextCapitalization.characters, onSubmitted: (_) => _verificar(), decoration: const InputDecoration(hintText: 'DN-XXXX'))),
           const SizedBox(width: 10),
           SizedBox(width: 120, child: HButton('Verificar', compacto: true, onTap: _verificar)),
         ]),
@@ -62,7 +62,7 @@ class _CentralSegurancaState extends State<CentralSeguranca> {
         for (final t in const [
           'Tem o selo ✓ de vínculo institucional',
           'Tem 70 pontos de confiabilidade ou mais',
-          'O combinado está no app, com código HH',
+          'O combinado está no app, com código DN',
           'Pague pelo app: o dinheiro fica guardado 7 dias e você pode desistir (Código de Defesa do Consumidor, art. 49)',
           'Desconfie de pressa e preço bom demais',
         ])
@@ -239,7 +239,7 @@ class Curso {
 
 const cursos = <Curso>[
   Curso('golpes', 'Como evitar golpes', '3 min', 'Segurança · grátis', Icons.shield_outlined,
-      passos: ['Desconfie de pressa e de preço bom demais.', 'Confira o pagamento no app do banco, nunca pelo print.', 'Feche tudo pelo app, com código HerHub.'],
+      passos: ['Desconfie de pressa e de preço bom demais.', 'Confira o pagamento no app do banco, nunca pelo print.', 'Feche tudo pelo app, com códiga Dona.'],
       pergunta: 'Uma cliente diz que já pagou e manda um print. O que fazer?', opcoes: ['Entregar na hora', 'Conferir no app do banco', 'Pedir outro print'], certa: 1),
   Curso('pix', 'Pix e sinal seguros', '2 min', 'Segurança · grátis', Icons.payments_outlined,
       passos: ['Peça no máximo 50% de sinal.', 'Nunca pague o total adiantado.', 'Pelo app, o dinheiro fica guardado 7 dias.'],
@@ -345,7 +345,12 @@ class _AulaState extends State<Aula> {
       topo: Cabecalho(c.duracao, leitura: '${c.titulo}. ${c.passos.join(' ')}'),
       filhos: [
         Text(c.titulo, style: Theme.of(context).textTheme.headlineMedium),
-        HButton('Ouvir a aula', tipo: TipoBotao.secundario, icone: Icons.volume_up_outlined, onTap: () => Voz.falar(context, '${c.titulo}. ${c.passos.asMap().entries.map((e) => 'Passo ${e.key + 1}: ${e.value}').join(' ')}')),
+        ValueListenableBuilder<bool>(
+          valueListenable: Voz.falando,
+          builder: (_, f, __) => f
+              ? HButton('Parar o áudio', tipo: TipoBotao.escuro, icone: Icons.stop_rounded, onTap: Voz.parar)
+              : HButton('Ouvir a aula', tipo: TipoBotao.secundario, icone: Icons.volume_up_outlined, onTap: () => Voz.falar(context, '${c.titulo}. ${c.passos.asMap().entries.map((e) => 'Passo ${e.key + 1}: ${e.value}').join(' ')}')),
+        ),
         for (var i = 0; i < c.passos.length; i++)
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Container(
@@ -405,19 +410,32 @@ class Acessibilidade extends StatelessWidget {
       espaco: 12,
       filhos: [
         Text('Para pessoas com deficiência visual, baixa visão ou dificuldade de leitura.', style: Theme.of(context).textTheme.bodyMedium),
-        chave('Ler cada tela em voz alta', 'Lê tudo ao abrir uma tela', st.lerTelas, (x) => st.lerTelas = x),
-        chave('Ler mensagens novas', 'Avisos e respostas no chat', st.lerMensagens, (x) => st.lerMensagens = x),
+        chave('Leitura em voz alta', 'Mostra o botão de ouvir em todas as telas', st.audio, (x) {
+          st.audio = x;
+          if (!x) {
+            st.lerTelas = false;
+            Voz.parar();
+          }
+        }),
+        if (st.audio) ...[
+          chave('Ler cada tela ao abrir', 'Lê sozinho quando você entra numa tela', st.lerTelas, (x) => st.lerTelas = x),
+          chave('Ler mensagens novas', 'Avisos e respostas no chat', st.lerMensagens, (x) => st.lerMensagens = x),
+          const Rotulo('Velocidade da voz'),
+          Segmentado(opcoes: const ['Devagar', 'Normal', 'Rápida'], atual: st.velocidade, onChange: (i) {
+            st.velocidade = i;
+            st.salvar();
+          }),
+          ValueListenableBuilder<bool>(
+            valueListenable: Voz.falando,
+            builder: (_, f, __) => f
+                ? HButton('Parar a voz', tipo: TipoBotao.escuro, icone: Icons.stop_rounded, onTap: Voz.parar)
+                : HButton('Testar voz', icone: Icons.volume_up_outlined, onTap: () => Voz.falar(context, 'Olá, ${st.primeiroNome}! Esta é a voz da Dona. Para parar, toque no botão Parar.')),
+          ),
+          const Aviso('Enquanto a voz lê, o botão de alto-falante no topo vira um quadrado: toque nele para parar.', icone: Icons.lightbulb_outline),
+        ],
         chave('Texto maior', '', st.escalaTexto > 1, (x) => st.escalaTexto = x ? 1.3 : 1.0),
         chave('Alto contraste', '', st.altoContraste, (x) => st.altoContraste = x),
-        const SizedBox(height: 4),
-        const Rotulo('Velocidade da voz'),
-        Segmentado(opcoes: const ['Devagar', 'Normal', 'Rápida'], atual: st.velocidade, onChange: (i) {
-          st.velocidade = i;
-          st.salvar();
-        }),
-        const SizedBox(height: 4),
-        HButton('Testar voz', icone: Icons.volume_up_outlined, onTap: () => Voz.falar(context, 'Olá, ${st.primeiroNome}! Esta é a voz do HerHub.')),
-        const Aviso('Dica: o botão de alto-falante no topo lê a tela atual a qualquer momento. O app também funciona com o TalkBack do Android.', icone: Icons.lightbulb_outline),
+        const Aviso('O app também funciona com o TalkBack do Android.', icone: Icons.accessibility_new_rounded),
       ],
     );
   }
