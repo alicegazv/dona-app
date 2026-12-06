@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../data.dart';
 import '../rules.dart';
@@ -72,12 +74,17 @@ class _MinhaEmpresaState extends State<MinhaEmpresa> {
         ),
         TextLink(mais ? 'Ver menos' : 'Ver mais', onTap: () => setState(() => mais = !mais)),
         const SizedBox(height: 16),
-        const _Grupo('APRENDER E PROTEGER'),
+        const _Grupo('APRENDER, PROTEGER E ACESSIBILIDADE'),
         _Item(Icons.school_outlined, 'Cursos', '${st.cursosConcluidos.length} de 8 concluídos', () => Navigator.of(context).push(rota(const Cursos()))),
         _Item(Icons.shield_outlined, 'Central de segurança', 'Verificar código, denúncias', () => Navigator.of(context).push(rota(const CentralSeguranca()))),
         _Item(Icons.accessibility_new_rounded, 'Acessibilidade e áudio', 'Texto maior, contraste e voz', () => Navigator.of(context).push(rota(const Acessibilidade()))),
         const SizedBox(height: 16),
         if (!st.pro) HButton('Seja Premium', tipo: TipoBotao.secundario, icone: Icons.auto_awesome, onTap: () => Navigator.of(context).push(rota(const AssinaturaPro()))),
+        const SizedBox(height: 8),
+        TextLink('Sair da conta', cor: HH.suave, onTap: () {
+          st.sair();
+          Navigator.of(context).pushAndRemoveUntil(rota(const BoasVindas()), (_) => false);
+        }),
         const SizedBox(height: 8),
       ]),
     );
@@ -626,7 +633,7 @@ class _EditarPerfilState extends State<EditarPerfil> {
   late String modo = st.modoNegociar;
   late String? foto = st.fotoPerfil;
   late String? capa = st.fotoCapa;
-  static const areas = ['Alimentação', 'Fotografia', 'Costura', 'Beleza', 'Redes sociais', 'Outro'];
+  static final areas = Dados.areas.map((a) => a[0] as String).toList();
 
   String? get erroEmail {
     final v = email.text.trim();
@@ -988,9 +995,9 @@ class _VendaProtegidaState extends State<VendaProtegida> {
       ],
       rodape: HButton('Enviar link de pagamento', onTap: v > 0 && item.text.trim().isNotEmpty
           ? () {
-              st.registrarVenda(item.text.trim(), cliente.text.trim().isEmpty ? 'Cliente' : cliente.text.trim(), v);
+              final venda = st.registrarVenda(item.text.trim(), cliente.text.trim().isEmpty ? 'Cliente' : cliente.text.trim(), v);
               Navigator.of(context).pushReplacement(rota(const MinhasVendas()));
-              avisar(context, 'Link enviado para ${cliente.text}. A venda aparece como guardada.');
+              mostrarLinkPagamento(context, venda);
             }
           : null),
     );
@@ -1012,6 +1019,57 @@ class _Etapa extends StatelessWidget {
       );
 }
 
+/// Link de pagamento protegido: copiar ou mandar pelo WhatsApp e outros apps.
+String linkDaVenda(VendaReg v) => 'https://dona.app/pagar/${v.id.substring(v.id.length - 6)}';
+
+Future<void> mostrarLinkPagamento(BuildContext context, VendaReg v) async {
+  final link = linkDaVenda(v);
+  final st = AppScope.read(context);
+  final calc = Regras.calcularVenda(v.valor, pro: st.pro, data: v.data);
+  final texto = 'Oi, ${v.cliente}! Segue o link para pagar "${v.item}" (${reais(v.valor)}). O pagamento fica protegido por 7 dias pela Dona. $link';
+  await showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: HH.borda, borderRadius: BorderRadius.circular(9)))),
+          const SizedBox(height: 16),
+          const Center(child: IconeEstado(Icons.link_rounded, cor: HH.venda, fundo: HH.vendaClara, tamanho: 72)),
+          const SizedBox(height: 12),
+          const Text('Link de pagamento pronto', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Text('${v.item} · ${reais(v.valor)} · você recebe ${reais(calc.recebe)} no dia 8', textAlign: TextAlign.center, style: const TextStyle(color: HH.suave)),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(color: HH.fundo, borderRadius: BorderRadius.circular(14), border: Border.all(color: HH.borda)),
+            child: Row(children: [
+              const Icon(Icons.link_rounded, color: HH.suave, size: 20),
+              const SizedBox(width: 10),
+              Expanded(child: Text(link, style: const TextStyle(fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis)),
+            ]),
+          ),
+          const SizedBox(height: 16),
+          HButton('Enviar para ${v.cliente}', icone: Icons.send_rounded, onTap: () => Share.share(texto, subject: 'Link de pagamento')),
+          const SizedBox(height: 10),
+          HButton('Copiar link', tipo: TipoBotao.contorno, icone: Icons.copy_rounded, onTap: () async {
+            await Clipboard.setData(ClipboardData(text: link));
+            if (ctx.mounted) {
+              Navigator.of(ctx).pop();
+              avisar(context, 'Link copiado! Cole na conversa com a cliente.');
+            }
+          }),
+          const SizedBox(height: 8),
+          const Text('Demonstração: o link é de exemplo, nenhum valor é cobrado.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: HH.suave)),
+        ]),
+      ),
+    ),
+  );
+}
+
 // 28 · Minhas vendas
 class MinhasVendas extends StatelessWidget {
   const MinhasVendas({super.key});
@@ -1023,6 +1081,7 @@ class MinhasVendas extends StatelessWidget {
     final liberado = st.vendas.where((v) => v.status == StatusVenda.liberado).fold(0.0, (a, v) => a + recebe(v));
     return Tela(
       topo: const Cabecalho('Minhas vendas'),
+      rodape: HButton('Nova venda · gerar link', icone: Icons.add_link_rounded, onTap: () => Navigator.of(context).push(rota(const VendaProtegida()))),
       filhos: [
         Row(children: [
           Expanded(child: _Caixinha('Guardado · no prazo de 7 dias', reais(guardado), HH.texto)),
@@ -1045,9 +1104,12 @@ class MinhasVendas extends StatelessWidget {
                 if (v.status == StatusVenda.guardado) Tag('Guardado até ${dataCurta(v.data.add(const Duration(days: 7)))}', tipo: TipoTag.destaque),
                 if (v.status == StatusVenda.liberado) Tag('Liberado em ${dataCurta(v.data.add(const Duration(days: 8)))}', tipo: TipoTag.venda),
                 if (v.status == StatusVenda.devolvido) const Tag('Devolvido sem taxa', tipo: TipoTag.neutra),
-                const Spacer(),
-                if (v.status == StatusVenda.guardado) ...[
-                  TextLink('Registrar devolução', cor: HH.erro, onTap: () {
+              ]),
+              if (v.status == StatusVenda.guardado)
+                Row(children: [
+                  TextLink('Reenviar link', onTap: () => mostrarLinkPagamento(context, v)),
+                  const Spacer(),
+                  TextLink('Devolver', cor: HH.erro, onTap: () {
                     st.devolver(v);
                     avisar(context, 'Devolução registrada: a cliente recebe tudo e você não paga taxa.');
                   }),
@@ -1055,8 +1117,7 @@ class MinhasVendas extends StatelessWidget {
                     st.liberar(v);
                     avisar(context, 'Venda liberada e lançada no caixa.');
                   }),
-                ],
-              ]),
+                ]),
             ]),
           ),
         const Aviso('A taxa só sai quando o dinheiro é liberado. Venda liberada entra sozinha no seu caixa. ("Liberar" simula os 7 dias na demonstração.)'),

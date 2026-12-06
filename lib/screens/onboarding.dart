@@ -7,66 +7,220 @@ import '../widgets.dart';
 import 'home.dart';
 import 'safety.dart';
 
-// 01 · Boas-vindas
-class BoasVindas extends StatelessWidget {
+// 01 · Boas-vindas com animação, entrar (login e senha) e criar novo perfil
+class BoasVindas extends StatefulWidget {
   const BoasVindas({super.key});
+  @override
+  State<BoasVindas> createState() => _BoasVindasState();
+}
+
+class _BoasVindasState extends State<BoasVindas> with TickerProviderStateMixin {
+  static const fundo = Color(0xFFFEEEF6);
+  late final AnimationController entrada = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..forward();
+  late final AnimationController flutua = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600))..repeat(reverse: true);
+  late bool modoEntrar = AppScope.read(context).cadastrada;
+  final login = TextEditingController();
+  final senha = TextEditingController();
+  bool verSenha = false;
+  String? erro;
+
+  @override
+  void dispose() {
+    entrada.dispose();
+    flutua.dispose();
+    super.dispose();
+  }
+
+  Animation<double> _faixa(double a, double b) => CurvedAnimation(parent: entrada, curve: Interval(a, b, curve: Curves.easeOutCubic));
+
+  void _entrar() {
+    final st = AppScope.read(context);
+    if (!st.cadastrada) {
+      setState(() => erro = 'Ainda não existe conta neste celular. Toque em "Criar novo perfil".');
+      return;
+    }
+    if (st.entrar(login.text, senha.text)) {
+      vibrar();
+      Navigator.of(context).pushReplacement(rota(const Shell()));
+    } else {
+      setState(() => erro = 'E-mail, celular ou senha não conferem. Confira e tente de novo.');
+    }
+  }
+
+  Future<void> _novoPerfil() async {
+    final st = AppScope.read(context);
+    if (st.cadastrada) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: const Text('Criar um novo perfil?'),
+          content: const Text('Já existe uma conta neste celular. Criar outra apaga a conta atual e os dados dela.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.of(ctx).pop(true), style: FilledButton.styleFrom(backgroundColor: HH.prim), child: const Text('Criar novo')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      await st.excluirConta();
+    }
+    if (mounted) Navigator.of(context).push(rota(const CriarConta()));
+  }
 
   @override
   Widget build(BuildContext context) {
+    final teclado = MediaQuery.of(context).viewInsets.bottom > 0;
     return Scaffold(
-      backgroundColor: HH.sup,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              const DonaLogo(tamanho: 34),
-              const Spacer(),
-              BotaoIcone(Icons.accessibility_new_rounded, rotulo: 'Acessibilidade e áudio', cor: HH.primTexto, fundo: HH.primClara, onTap: () => Navigator.of(context).push(rota(const Acessibilidade()))),
-              const BotaoOuvir('Troque o que você sabe fazer. Seu bolo vale uma foto profissional. Sem gastar dinheiro e com empreendedoras verificadas.'),
-            ]),
-            const SizedBox(height: 24),
-            Expanded(
-              child: Stack(children: [
-                Positioned.fill(child: Foto(Fotos.doces, raio: 28, descricao: 'Doces artesanais', corVazio: HH.primClara)),
-                Positioned(
-                  left: 16, top: 16,
-                  child: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999), boxShadow: [BoxShadow(color: Colors.black.withAlpha(25), blurRadius: 12)]),
-                    child: Row(children: [Avatar(foto: Fotos.carla, iniciais: 'CM', tamanho: 32), const SizedBox(width: 8), const Tag('Aventais'), const SizedBox(width: 8)]),
-                  ),
-                ),
-                Positioned(
-                  right: 16, bottom: 16,
-                  child: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999), boxShadow: [BoxShadow(color: Colors.black.withAlpha(25), blurRadius: 12)]),
-                    child: Row(children: [Avatar(foto: Fotos.ana, iniciais: 'AP', tamanho: 32), const SizedBox(width: 8), const Tag('Fotos R\$ 250', tipo: TipoTag.venda), const SizedBox(width: 8)]),
-                  ),
-                ),
-                Center(
-                  child: Container(
-                    width: 64, height: 64,
-                    decoration: BoxDecoration(color: HH.prim, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 4)),
-                    child: const Icon(Icons.swap_horiz_rounded, color: Colors.white, size: 30),
-                  ),
-                ),
+      backgroundColor: fundo,
+      resizeToAvoidBottomInset: true,
+      body: Stack(children: [
+        // ondas rosa nos cantos, como na arte da marca
+        Positioned.fill(child: AnimatedBuilder(animation: flutua, builder: (_, __) => CustomPaint(painter: _Ondas(flutua.value)))),
+        SafeArea(
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+              child: Row(children: [
+                const Spacer(),
+                BotaoIcone(Icons.accessibility_new_rounded, rotulo: 'Acessibilidade e áudio', cor: HH.primTexto, fundo: Colors.white, onTap: () => Navigator.of(context).push(rota(const Acessibilidade()))),
+                const BotaoOuvir('Dona. Troque o que você sabe fazer com outras empreendedoras. Entre com seu e-mail e senha, ou crie um novo perfil.'),
               ]),
             ),
-            const SizedBox(height: 28),
-            Semantics(header: true, child: Text('Troque o que você sabe fazer', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontSize: 32))),
-            const SizedBox(height: 10),
-            Text('Seu bolo vale uma foto profissional. Sem gastar dinheiro e com empreendedoras verificadas.', style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: HH.suave)),
-            const SizedBox(height: 24),
-            HButton('Criar conta grátis', onTap: () => Navigator.of(context).push(rota(const CriarConta()))),
-            const SizedBox(height: 12),
-            const Text('Para empreendedoras de instituições parceiras, com selo de verificada.', textAlign: TextAlign.center, style: TextStyle(color: HH.suave, fontSize: 13)),
+            FadeTransition(
+              opacity: _faixa(0, 0.5),
+              child: ScaleTransition(scale: Tween(begin: 0.8, end: 1.0).animate(_faixa(0, 0.6)), child: const DonaLogo(tamanho: 56)),
+            ),
+            const SizedBox(height: 6),
+            FadeTransition(
+              opacity: _faixa(0.3, 0.8),
+              child: const Text('Troque o que você sabe fazer', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: HH.texto)),
+            ),
+            if (!teclado)
+              Expanded(
+                child: FadeTransition(
+                  opacity: _faixa(0.2, 0.9),
+                  child: SlideTransition(
+                    position: Tween(begin: const Offset(0, 0.12), end: Offset.zero).animate(_faixa(0.2, 0.9)),
+                    child: AnimatedBuilder(
+                      animation: flutua,
+                      builder: (_, c) => Transform.translate(offset: Offset(0, -8 * Curves.easeInOut.transform(flutua.value)), child: c),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                        child: Image.asset('assets/images/abraco.jpg', fit: BoxFit.contain, semanticLabel: 'Ilustração de duas mulheres se abraçando'),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else
+              const Spacer(),
+            SlideTransition(
+              position: Tween(begin: const Offset(0, 0.4), end: Offset.zero).animate(_faixa(0.45, 1)),
+              child: Container(
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(28), boxShadow: [BoxShadow(color: HH.prim.withAlpha(40), blurRadius: 30, offset: const Offset(0, 10))]),
+                child: AnimatedSize(
+                  duration: const Duration(milliseconds: 280),
+                  curve: Curves.easeOutCubic,
+                  child: modoEntrar ? _formEntrar() : _boasVindas(),
+                ),
+              ),
+            ),
           ]),
         ),
-      ),
+      ]),
     );
   }
+
+  Widget _boasVindas() => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('Seu bolo vale uma foto profissional. Sem gastar dinheiro e com empreendedoras verificadas.', textAlign: TextAlign.center, style: TextStyle(color: HH.suave, fontSize: 15, height: 1.4)),
+        const SizedBox(height: 16),
+        HButton('Criar novo perfil', onTap: _novoPerfil),
+        const SizedBox(height: 4),
+        TextLink('Já tenho conta · Entrar', onTap: () => setState(() => modoEntrar = true)),
+      ]);
+
+  Widget _formEntrar() => AutofillGroup(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('Entrar', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          TextField(
+            controller: login,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email, AutofillHints.username],
+            textInputAction: TextInputAction.next,
+            onChanged: (_) => setState(() => erro = null),
+            decoration: const InputDecoration(hintText: 'E-mail ou celular', prefixIcon: Icon(Icons.person_outline_rounded)),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: senha,
+            obscureText: !verSenha,
+            autofillHints: const [AutofillHints.password],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _entrar(),
+            onChanged: (_) => setState(() => erro = null),
+            decoration: InputDecoration(
+              hintText: 'Senha',
+              prefixIcon: const Icon(Icons.lock_outline_rounded),
+              errorText: erro,
+              errorMaxLines: 3,
+              suffixIcon: IconButton(
+                tooltip: verSenha ? 'Esconder senha' : 'Mostrar senha',
+                icon: Icon(verSenha ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                onPressed: () => setState(() => verSenha = !verSenha),
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextLink('Esqueci minha senha', cor: HH.suave, onTap: () => avisar(context, 'Fale com a sua instituição parceira para recuperar o acesso (demonstração).')),
+          ),
+          HButton('Entrar', onTap: login.text.trim().isNotEmpty && senha.text.isNotEmpty ? _entrar : null),
+          const SizedBox(height: 4),
+          TextLink('Criar novo perfil', onTap: _novoPerfil),
+        ]),
+      );
+}
+
+class _Ondas extends CustomPainter {
+  final double t;
+  _Ondas(this.t);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height, d = 10 * t;
+    final p1 = Paint()..color = HH.prim.withAlpha(200);
+    final p2 = Paint()..color = HH.primEscura.withAlpha(220);
+    final topo = Path()
+      ..moveTo(0, 0)
+      ..lineTo(w * 0.55, 0)
+      ..cubicTo(w * 0.42, h * 0.07 + d, w * 0.18, h * 0.06, 0, h * 0.16 + d)
+      ..close();
+    canvas.drawPath(topo, p1);
+    final topo2 = Path()
+      ..moveTo(0, 0)
+      ..lineTo(w * 0.28, 0)
+      ..cubicTo(w * 0.22, h * 0.05, w * 0.1, h * 0.06 - d, 0, h * 0.1)
+      ..close();
+    canvas.drawPath(topo2, p2);
+    final baixo = Path()
+      ..moveTo(w, h)
+      ..lineTo(w * 0.35, h)
+      ..cubicTo(w * 0.55, h * 0.93 - d, w * 0.8, h * 0.92, w, h * 0.82 - d)
+      ..close();
+    canvas.drawPath(baixo, p1);
+    final baixo2 = Path()
+      ..moveTo(w, h)
+      ..lineTo(w * 0.65, h)
+      ..cubicTo(w * 0.78, h * 0.95, w * 0.9, h * 0.94 + d, w, h * 0.9)
+      ..close();
+    canvas.drawPath(baixo2, p2);
+  }
+
+  @override
+  bool shouldRepaint(covariant _Ondas old) => old.t != t;
 }
 
 // 13 · Criar conta (validação em tempo real)
@@ -174,6 +328,7 @@ class _CriarContaState extends State<CriarConta> {
       rodape: HButton('Continuar', onTap: podeSeguir
           ? () {
               final st = AppScope.read(context);
+              st.definirSenha(senha.text);
               if (modo == 0) {
                 st.email = contato.text.trim();
               } else {
@@ -333,12 +488,7 @@ class _SuaEmpresaState extends State<SuaEmpresa> {
   late final negocio = TextEditingController(text: AppScope.read(context).negocio);
   String area = 'Alimentação';
   String modo = 'Os dois';
-  static const areas = [
-    ['Alimentação', Icons.cake_outlined],
-    ['Fotografia', Icons.photo_camera_outlined],
-    ['Costura', Icons.content_cut],
-    ['Beleza', Icons.auto_awesome_outlined],
-  ];
+  static const areas = Dados.areas;
 
   @override
   Widget build(BuildContext context) {
@@ -383,10 +533,11 @@ class _SuaEmpresaState extends State<SuaEmpresa> {
         ]),
         const Rotulo('O que você faz?'),
         GridView.count(
-          crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 1.7,
+          crossAxisCount: 3, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 1.0,
           children: [
             for (final a in areas)
               Cartao(
+                padding: const EdgeInsets.all(8),
                 cor: area == a[0] ? HH.primClara : HH.sup,
                 corBorda: area == a[0] ? HH.prim : null,
                 onTap: () => setState(() => area = a[0] as String),
@@ -395,7 +546,7 @@ class _SuaEmpresaState extends State<SuaEmpresa> {
                   child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                     Icon(a[1] as IconData, color: area == a[0] ? HH.primTexto : HH.texto),
                     const SizedBox(height: 6),
-                    Text(a[0] as String, style: TextStyle(fontWeight: FontWeight.w700, color: area == a[0] ? HH.primTexto : HH.texto)),
+                    Text(a[0] as String, textAlign: TextAlign.center, maxLines: 2, style: TextStyle(fontSize: 12.5, height: 1.15, fontWeight: FontWeight.w700, color: area == a[0] ? HH.primTexto : HH.texto)),
                   ]),
                 ),
               ),

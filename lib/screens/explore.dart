@@ -34,6 +34,22 @@ class _ExplorarState extends State<Explorar> {
   @override
   Widget build(BuildContext context) {
     final itens = lista;
+    if (modo == 1) {
+      return SafeArea(
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Row(children: [
+              const DonaLogo(tamanho: 26),
+              const SizedBox(width: 16),
+              Expanded(child: Segmentado(opcoes: const ['Lista', 'Cartas'], atual: modo, onChange: (i) => setState(() => modo = i))),
+              const BotaoOuvir('Cartas. Arraste para a direita para negociar, para a esquerda para recusar, ou para cima para super interesse.'),
+            ]),
+          ),
+          Expanded(child: itens.isEmpty ? const Center(child: Text('Nada encontrado.', style: TextStyle(color: HH.suave))) : Cartas(itens)),
+        ]),
+      );
+    }
     return SafeArea(
       child: Column(children: [
         const Cabecalho('Explorar', voltar: false, centro: true, leitura: 'Explorar. Busque parceiras e serviços para trocar ou comprar.'),
@@ -121,8 +137,8 @@ class CartaoOfertaLista extends StatelessWidget {
   }
 }
 
-/// 04 · Cartas: arraste para a direita (negociar), esquerda (recusar) ou cima (super interesse).
-/// A carta voa para fora com animação e a próxima sobe por trás.
+/// 04 · Cartas no formato do Tinder: foto grande na tela toda, informações sobre a foto.
+/// Arraste para a direita (negociar), esquerda (recusar) ou cima (super interesse).
 class Cartas extends StatefulWidget {
   final List<Oferta> ofertas;
   const Cartas(this.ofertas);
@@ -132,6 +148,7 @@ class Cartas extends StatefulWidget {
 
 class _CartasState extends State<Cartas> with SingleTickerProviderStateMixin {
   int i = 0;
+  final List<int> historico = [];
   Offset arraste = Offset.zero;
   Offset inicio = Offset.zero;
   Offset fim = Offset.zero;
@@ -168,8 +185,8 @@ class _CartasState extends State<Cartas> with SingleTickerProviderStateMixin {
     final w = MediaQuery.of(context).size.width;
     saindo = tipo;
     inicio = arraste;
-    fim = tipo == 'negociar' ? Offset(w * 1.5, arraste.dy + 40) : (tipo == 'recusar' ? Offset(-w * 1.5, arraste.dy + 40) : Offset(arraste.dx, -900));
-    anim.duration = const Duration(milliseconds: 320);
+    fim = tipo == 'negociar' ? Offset(w * 1.6, arraste.dy + 60) : (tipo == 'recusar' ? Offset(-w * 1.6, arraste.dy + 60) : Offset(arraste.dx, -1100));
+    anim.duration = const Duration(milliseconds: 340);
     anim.forward(from: 0);
   }
 
@@ -181,6 +198,15 @@ class _CartasState extends State<Cartas> with SingleTickerProviderStateMixin {
     anim.forward(from: 0);
   }
 
+  void _desfazer() {
+    if (historico.isEmpty || anim.isAnimating) {
+      avisar(context, 'Nada para voltar.');
+      return;
+    }
+    vibrar();
+    setState(() => i = historico.removeLast());
+  }
+
   void _concluir() {
     final tipo = saindo;
     if (tipo == null) return;
@@ -190,6 +216,7 @@ class _CartasState extends State<Cartas> with SingleTickerProviderStateMixin {
     setState(() {
       saindo = null;
       arraste = Offset.zero;
+      historico.add(i);
       i++;
     });
     if (tipo == 'negociar') {
@@ -198,8 +225,6 @@ class _CartasState extends State<Cartas> with SingleTickerProviderStateMixin {
       st.superInteresses--;
       st.salvar();
       avisar(context, 'Super interesse enviado para ${p.primeiroNome}!');
-    } else {
-      avisar(context, 'Você recusou ${o.titulo.toLowerCase()}.');
     }
   }
 
@@ -208,16 +233,15 @@ class _CartasState extends State<Cartas> with SingleTickerProviderStateMixin {
     final st = AppScope.of(context);
     final dx = arraste.dx, dy = arraste.dy;
     final forca = (dx.abs() / 140).clamp(0.0, 1.0);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-      child: Column(children: [
-        Expanded(
+    return Column(children: [
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
           child: Stack(clipBehavior: Clip.none, children: [
-            // carta de trás (sobe enquanto a da frente sai)
             Positioned.fill(
               child: Transform.scale(
-                scale: 0.92 + 0.08 * forca.clamp(0.0, 1.0),
-                child: Opacity(opacity: 0.6 + 0.4 * forca, child: _CartaOferta(proxima, mostrarCarimbo: 0)),
+                scale: 0.94 + 0.06 * forca,
+                child: _CartaOferta(proxima, key: ValueKey('tras$i')),
               ),
             ),
             Positioned.fill(
@@ -242,7 +266,7 @@ class _CartasState extends State<Cartas> with SingleTickerProviderStateMixin {
                     angle: dx / 900,
                     child: Semantics(
                       label: '${atual.titulo}. Arraste para a direita para negociar, para a esquerda para recusar, ou use os botões abaixo.',
-                      child: _CartaOferta(atual, mostrarCarimbo: dx, cima: dy),
+                      child: _CartaOferta(atual, key: ValueKey('frente$i'), carimboX: dx, carimboY: dy, onInfo: () => Navigator.of(context).push(rota(PerfilParceira(Dados.parceira(atual.parceiraId), oferta: atual)))),
                     ),
                   ),
                 ),
@@ -250,90 +274,143 @@ class _CartasState extends State<Cartas> with SingleTickerProviderStateMixin {
             ),
           ]),
         ),
-        const SizedBox(height: 16),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-          _Redondo(Icons.close_rounded, 'Recusar', HH.texto, 60, () => _voar('recusar')),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+          _Redondo(Icons.replay_rounded, 'Voltar a carta anterior', HH.destaque, 50, _desfazer),
+          _Redondo(Icons.close_rounded, 'Recusar', HH.texto, 62, () => _voar('recusar')),
           Stack(clipBehavior: Clip.none, children: [
-            _Redondo(Icons.star_rounded, 'Super interesse', HH.destaque, 52, () => _voar('super')),
+            _Redondo(Icons.star_rounded, 'Super interesse', HH.azul, 50, () => _voar('super')),
             Positioned(
               right: -2, top: -2,
               child: Container(
                 width: 20, height: 20, alignment: Alignment.center,
-                decoration: const BoxDecoration(color: HH.texto, shape: BoxShape.circle),
+                decoration: const BoxDecoration(color: HH.azul, shape: BoxShape.circle),
                 child: Text('${st.superInteresses}', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
               ),
             ),
           ]),
-          _Redondo(Icons.handshake_outlined, 'Quero negociar', HH.prim, 68, () => _voar('negociar'), cheio: true),
+          _Redondo(Icons.handshake_outlined, 'Quero negociar', HH.prim, 62, () => _voar('negociar'), cheio: true),
+          _Redondo(Icons.person_outline_rounded, 'Ver perfil da parceira', HH.primEscura, 50, () => Navigator.of(context).push(rota(PerfilParceira(Dados.parceira(atual.parceiraId), oferta: atual)))),
         ]),
-        const SizedBox(height: 10),
-        const Text('Arraste a carta: → negociar · ← recusar · ↑ super interesse (1 por dia)', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: HH.suave)),
-      ]),
-    );
+      ),
+    ]);
   }
 }
 
-class _CartaOferta extends StatelessWidget {
+class _CartaOferta extends StatefulWidget {
   final Oferta o;
-  final double mostrarCarimbo;
-  final double cima;
-  const _CartaOferta(this.o, {this.mostrarCarimbo = 0, this.cima = 0});
+  final double carimboX, carimboY;
+  final VoidCallback? onInfo;
+  const _CartaOferta(this.o, {super.key, this.carimboX = 0, this.carimboY = 0, this.onInfo});
+  @override
+  State<_CartaOferta> createState() => _CartaOfertaState();
+}
+
+class _CartaOfertaState extends State<_CartaOferta> {
+  int foto = 0;
 
   Widget _carimbo(String texto, Color cor, double opacidade, double angulo) => Opacity(
         opacity: opacidade.clamp(0.0, 1.0),
         child: Transform.rotate(
           angle: angulo,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(border: Border.all(color: cor, width: 3.5), borderRadius: BorderRadius.circular(10), color: Colors.white.withAlpha(215)),
-            child: Text(texto, style: TextStyle(color: cor, fontWeight: FontWeight.w900, fontSize: 26, letterSpacing: 1)),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(border: Border.all(color: cor, width: 4), borderRadius: BorderRadius.circular(12)),
+            child: Text(texto, style: TextStyle(color: cor, fontWeight: FontWeight.w900, fontSize: 34, letterSpacing: 1.5)),
           ),
         ),
       );
 
+  Widget _chip(String t, {IconData? icone}) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(color: Colors.white.withAlpha(40), borderRadius: BorderRadius.circular(999), border: Border.all(color: Colors.white.withAlpha(110))),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icone != null) ...[Icon(icone, size: 14, color: Colors.white), const SizedBox(width: 4)],
+          Text(t, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
+    final o = widget.o;
     final p = Dados.parceira(o.parceiraId);
     final troca = o.tipo == TipoOferta.troca;
-    final dx = mostrarCarimbo;
+    final fotos = [o.foto, p.foto];
+    final dx = widget.carimboX, dy = widget.carimboY;
     return Container(
-      decoration: BoxDecoration(color: HH.sup, borderRadius: BorderRadius.circular(24), border: Border.all(color: HH.borda), boxShadow: [BoxShadow(color: Colors.black.withAlpha(22), blurRadius: 24, offset: const Offset(0, 10))]),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), boxShadow: [BoxShadow(color: Colors.black.withAlpha(45), blurRadius: 22, offset: const Offset(0, 10))]),
       clipBehavior: Clip.antiAlias,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Expanded(
-          child: Stack(fit: StackFit.expand, children: [
-            Foto(o.foto, descricao: o.titulo),
-            // escurece de leve para os carimbos aparecerem
-            if (dx.abs() > 10 || cima < -10) Container(color: (dx > 0 ? HH.venda : (dx < 0 ? HH.texto : HH.destaque)).withAlpha(((dx.abs() > cima.abs() ? dx.abs() : cima.abs()) / 4).clamp(0, 70).round())),
-            Positioned(left: 12, top: 12, child: Row(children: [if (o.destaque) const Tag('★ Destaque', tipo: TipoTag.destaque), const SizedBox(width: 6), Tag(troca ? 'Troca' : 'Venda', tipo: troca ? TipoTag.troca : TipoTag.venda)])),
-            Positioned(right: 12, top: 12, child: Tag('${p.km.round()} km', tipo: TipoTag.neutra)),
-            Positioned(left: 20, top: 64, child: _carimbo('NEGOCIAR', HH.venda, dx / 100, -0.25)),
-            Positioned(right: 20, top: 64, child: _carimbo('RECUSAR', HH.texto, -dx / 100, 0.25)),
-            Positioned(left: 0, right: 0, bottom: 24, child: Center(child: _carimbo('SUPER', HH.destaque, -cima / 110, 0))),
-          ]),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(o.titulo, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-            const SizedBox(height: 4),
-            Text(troca ? 'Troca por: ${o.trocaPor}' : '${reaisCurto(o.valor)} por serviço', style: TextStyle(color: troca ? HH.primTexto : HH.venda, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 10),
-            Row(children: [
-              Avatar.de(p, tamanho: 28),
-              const SizedBox(width: 8),
-              Expanded(child: Text('${p.nome} · ${p.negocio}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: HH.suave))),
-              const Verificada(tamanho: 16),
-            ]),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(color: HH.vendaClara, borderRadius: BorderRadius.circular(999)),
-              child: Text('✓ Cabe na sua semana · leva ${o.horas} h', style: const TextStyle(color: HH.venda, fontWeight: FontWeight.w700, fontSize: 12)),
+      child: GestureDetector(
+        onTapUp: (d) {
+          final w = context.size?.width ?? 300;
+          setState(() => foto = d.localPosition.dx > w / 2 ? (foto + 1) % fotos.length : (foto - 1 + fotos.length) % fotos.length);
+        },
+        child: Stack(fit: StackFit.expand, children: [
+          AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: Foto(fotos[foto], key: ValueKey(fotos[foto]), descricao: foto == 0 ? o.titulo : 'Foto de ${p.nome}', corVazio: HH.primClara)),
+          // escurece embaixo para o texto aparecer, como no Tinder
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.0, 0.18, 0.5, 1.0], colors: [Color(0x55000000), Color(0x00000000), Color(0x00000000), Color(0xE6000000)]),
             ),
-          ]),
-        ),
-      ]),
+          ),
+          if (dx.abs() > 10 || dy < -10) Container(color: (dx > 0 ? HH.venda : (dx < 0 ? HH.texto : HH.azul)).withAlpha(((dx.abs() > dy.abs() ? dx.abs() : dy.abs()) / 4).clamp(0, 60).round())),
+          // barrinhas das fotos
+          Positioned(
+            left: 10, right: 10, top: 10,
+            child: Row(children: [
+              for (var k = 0; k < fotos.length; k++) ...[
+                Expanded(child: Container(height: 4, decoration: BoxDecoration(color: k == foto ? Colors.white : Colors.white.withAlpha(90), borderRadius: BorderRadius.circular(9)))),
+                if (k < fotos.length - 1) const SizedBox(width: 6),
+              ],
+            ]),
+          ),
+          Positioned(
+            left: 12, top: 24,
+            child: Row(children: [if (o.destaque) const Tag('★ Destaque', tipo: TipoTag.destaque), const SizedBox(width: 6), Tag(troca ? 'Troca' : 'Venda', tipo: troca ? TipoTag.troca : TipoTag.venda)]),
+          ),
+          Positioned(left: 24, top: 80, child: _carimbo('NEGOCIAR', const Color(0xFF3DDC97), dx / 100, -0.3)),
+          Positioned(right: 24, top: 80, child: _carimbo('RECUSAR', Colors.white, -dx / 100, 0.3)),
+          Positioned(left: 0, right: 0, bottom: 200, child: Center(child: _carimbo('SUPER', const Color(0xFF7FB2FF), -dy / 110, 0))),
+          Positioned(
+            left: 18, right: 18, bottom: 18,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(
+                  child: Text(o.titulo, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 26, height: 1.15)),
+                ),
+                const SizedBox(width: 8),
+                Semantics(
+                  button: true,
+                  label: 'Ver detalhes',
+                  child: GestureDetector(
+                    onTap: widget.onInfo,
+                    child: Container(width: 36, height: 36, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle), child: const Icon(Icons.info_outline_rounded, color: HH.texto, size: 22)),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 6),
+              Row(children: [
+                Avatar.de(p, tamanho: 28),
+                const SizedBox(width: 8),
+                Flexible(child: Text('${p.nome} · ${p.negocio}', overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600))),
+                const SizedBox(width: 6),
+                const Icon(Icons.verified_rounded, color: Color(0xFF6FA8FF), size: 20),
+              ]),
+              const SizedBox(height: 6),
+              Text(troca ? 'Troca por: ${o.trocaPor}' : '${reaisCurto(o.valor)} por serviço', style: const TextStyle(color: Colors.white, fontSize: 15)),
+              const SizedBox(height: 10),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                _chip(p.area),
+                _chip('${p.km.round()} km', icone: Icons.place_outlined),
+                _chip('Cabe na semana · ${o.horas} h', icone: Icons.schedule_rounded),
+                _chip('Confiança ${p.confianca}', icone: Icons.shield_outlined),
+              ]),
+            ]),
+          ),
+        ]),
+      ),
     );
   }
 }
@@ -352,10 +429,10 @@ class _Redondo extends StatelessWidget {
         label: rotulo,
         child: Apertar(child: Material(
           color: cheio ? cor : HH.sup,
-          shape: CircleBorder(side: BorderSide(color: cheio ? cor : HH.borda, width: 1.5)),
-          elevation: 2,
+          shape: CircleBorder(side: BorderSide(color: cheio ? cor : cor.withAlpha(120), width: 2)),
+          elevation: 3,
           shadowColor: Colors.black26,
-          child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: SizedBox(width: tam, height: tam, child: Icon(icone, color: cheio ? Colors.white : cor, size: tam * 0.45))),
+          child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: SizedBox(width: tam, height: tam, child: Icon(icone, color: cheio ? Colors.white : cor, size: tam * 0.48))),
         )),
       );
 }
