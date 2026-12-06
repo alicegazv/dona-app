@@ -1,5 +1,11 @@
+import 'dart:io';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'data.dart';
 import 'state.dart';
@@ -62,7 +68,7 @@ class HButton extends StatelessWidget {
       button: true,
       enabled: ativo,
       label: label,
-      child: Opacity(
+      child: Apertar(ativo: ativo, child: Opacity(
         opacity: ativo ? 1 : 0.4,
         child: Material(
           color: bg,
@@ -71,7 +77,12 @@ class HButton extends StatelessWidget {
           shadowColor: HH.prim.withAlpha(90),
           child: InkWell(
             customBorder: const StadiumBorder(),
-            onTap: onTap,
+            onTap: onTap == null
+                ? null
+                : () {
+                    vibrar();
+                    onTap!();
+                  },
             child: Container(
               height: compacto ? 44 : 52,
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -86,7 +97,7 @@ class HButton extends StatelessWidget {
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 }
@@ -134,7 +145,7 @@ class Foto extends StatelessWidget {
       label: descricao,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(raio),
-        child: Image.asset(asset, width: width, height: height, fit: BoxFit.cover, errorBuilder: (_, __, ___) => vazio),
+        child: imagem(asset, width: width, height: height, erro: vazio),
       ),
     );
   }
@@ -161,7 +172,7 @@ class Avatar extends StatelessWidget {
     );
     final img = foto == null
         ? ini
-        : ClipOval(child: Image.asset(foto!, width: tamanho, height: tamanho, fit: BoxFit.cover, errorBuilder: (_, __, ___) => ini));
+        : ClipOval(child: imagem(foto!, width: tamanho, height: tamanho, erro: ini));
     if (!anel) return ExcludeSemantics(child: img);
     return ExcludeSemantics(
       child: Container(
@@ -210,6 +221,25 @@ class Tag extends StatelessWidget {
       child: Text(texto, style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w700)),
     );
   }
+}
+
+/// Pontos de confiança: escudo + número (a estrela fica só para avaliações).
+class SeloConfianca extends StatelessWidget {
+  final int valor;
+  final double tamanho;
+  final Color cor;
+  const SeloConfianca(this.valor, {this.tamanho = 12, this.cor = HH.texto});
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'confiança $valor',
+        child: ExcludeSemantics(
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.shield_outlined, size: tamanho + 3, color: HH.venda),
+            const SizedBox(width: 3),
+            Text('$valor', style: TextStyle(fontSize: tamanho, fontWeight: FontWeight.w700, color: cor)),
+          ]),
+        ),
+      );
 }
 
 class Verificada extends StatelessWidget {
@@ -469,11 +499,17 @@ class IconeEstado extends StatelessWidget {
   final double tamanho;
   const IconeEstado(this.icone, {this.cor = HH.primTexto, this.fundo = HH.primClara, this.tamanho = 88});
   @override
-  Widget build(BuildContext context) => Container(
-        width: tamanho,
-        height: tamanho,
-        decoration: BoxDecoration(color: fundo, shape: BoxShape.circle),
-        child: Icon(icone, color: cor, size: tamanho * 0.42),
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 700),
+        curve: Curves.elasticOut,
+        builder: (_, v, c) => Transform.scale(scale: 0.4 + 0.6 * v, child: c),
+        child: Container(
+          width: tamanho,
+          height: tamanho,
+          decoration: BoxDecoration(color: fundo, shape: BoxShape.circle),
+          child: Icon(icone, color: cor, size: tamanho * 0.42),
+        ),
       );
 }
 
@@ -522,7 +558,7 @@ class Tela extends StatelessWidget {
               child: ListView(
                 padding: padding,
                 children: [
-                  for (var i = 0; i < filhos.length; i++) ...[filhos[i], if (i < filhos.length - 1) SizedBox(height: espaco)],
+                  for (var i = 0; i < filhos.length; i++) ...[Entrar(atraso: math.min(i, 8) * 45, child: filhos[i]), if (i < filhos.length - 1) SizedBox(height: espaco)],
                 ],
               ),
             ),
@@ -538,4 +574,226 @@ void avisar(BuildContext context, String texto) {
     ..showSnackBar(SnackBar(content: Text(texto)));
 }
 
-Route<T> rota<T>(Widget tela) => MaterialPageRoute<T>(builder: (_) => tela);
+/// Transição entre telas: aparece deslizando de leve e com fade.
+Route<T> rota<T>(Widget tela) => PageRouteBuilder<T>(
+      transitionDuration: const Duration(milliseconds: 320),
+      reverseTransitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (_, __, ___) => tela,
+      transitionsBuilder: (_, anim, __, child) {
+        final curva = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+        return FadeTransition(
+          opacity: curva,
+          child: SlideTransition(position: Tween(begin: const Offset(0.06, 0), end: Offset.zero).animate(curva), child: child),
+        );
+      },
+    );
+
+/// Mostra uma imagem do app (assets/...) ou uma foto enviada pela usuária (caminho no celular).
+Widget imagem(String caminho, {double? width, double? height, required Widget erro}) {
+  if (caminho.startsWith('/')) {
+    return Image.file(File(caminho), width: width, height: height, fit: BoxFit.cover, errorBuilder: (_, __, ___) => erro);
+  }
+  return Image.asset(caminho, width: width, height: height, fit: BoxFit.cover, errorBuilder: (_, __, ___) => erro);
+}
+
+/// Foto de perfil da usuária (a que ela enviou, ou a de exemplo).
+class MeuAvatar extends StatelessWidget {
+  final double tamanho;
+  const MeuAvatar({this.tamanho = 44});
+  @override
+  Widget build(BuildContext context) {
+    final st = AppScope.of(context);
+    final ini = st.nome.trim().split(' ').where((p) => p.isNotEmpty).take(2).map((p) => p[0].toUpperCase()).join();
+    return Avatar(foto: st.fotoPerfil ?? Fotos.marli, iniciais: ini.isEmpty ? 'EU' : ini, tamanho: tamanho);
+  }
+}
+
+/// Abre a galeria ou a câmera e guarda a foto escolhida no celular.
+class EscolherFoto {
+  static Future<String?> abrir(BuildContext context, {String titulo = 'Adicionar foto'}) async {
+    final origem = await showModalBottomSheet<ImageSource>(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: HH.borda, borderRadius: BorderRadius.circular(9)))),
+            const SizedBox(height: 16),
+            Text(titulo, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 16),
+            _OpcaoFoto(Icons.photo_library_outlined, 'Escolher da galeria', () => Navigator.of(ctx).pop(ImageSource.gallery)),
+            const SizedBox(height: 10),
+            _OpcaoFoto(Icons.photo_camera_outlined, 'Tirar foto agora', () => Navigator.of(ctx).pop(ImageSource.camera)),
+          ]),
+        ),
+      ),
+    );
+    if (origem == null) return null;
+    try {
+      final x = await ImagePicker().pickImage(source: origem, maxWidth: 1600, imageQuality: 85);
+      if (x == null) return null;
+      final pasta = Directory('${(await getApplicationDocumentsDirectory()).path}/fotos');
+      if (!await pasta.exists()) await pasta.create(recursive: true);
+      final destino = '${pasta.path}/${DateTime.now().millisecondsSinceEpoch}.jpg';
+      await File(x.path).copy(destino);
+      return destino;
+    } catch (_) {
+      if (context.mounted) avisar(context, 'Não foi possível abrir a foto. Confira a permissão do app.');
+      return null;
+    }
+  }
+}
+
+class _OpcaoFoto extends StatelessWidget {
+  final IconData icone;
+  final String texto;
+  final VoidCallback onTap;
+  const _OpcaoFoto(this.icone, this.texto, this.onTap);
+  @override
+  Widget build(BuildContext context) => Cartao(
+        onTap: onTap,
+        child: Row(children: [
+          Container(width: 44, height: 44, decoration: BoxDecoration(color: HH.primClara, borderRadius: BorderRadius.circular(12)), child: Icon(icone, color: HH.primTexto)),
+          const SizedBox(width: 14),
+          Text(texto, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+        ]),
+      );
+}
+
+/// Área para enviar foto: mostra a foto escolhida ou um convite para adicionar.
+class CampoFoto extends StatelessWidget {
+  final String? foto;
+  final double altura;
+  final ValueChanged<String> onEscolher;
+  final String texto;
+  const CampoFoto({required this.foto, required this.onEscolher, this.altura = 160, this.texto = 'Adicionar foto do serviço'});
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: foto == null ? texto : 'Trocar foto',
+        child: GestureDetector(
+          onTap: () async {
+            final f = await EscolherFoto.abrir(context);
+            if (f != null) onEscolher(f);
+          },
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 300),
+            child: foto == null
+                ? Container(
+                    key: const ValueKey('vazio'),
+                    height: altura,
+                    decoration: BoxDecoration(color: HH.primClara, borderRadius: BorderRadius.circular(HH.raio), border: Border.all(color: HH.prim.withAlpha(90), width: 1.5)),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      const Icon(Icons.add_a_photo_outlined, color: HH.primTexto, size: 32),
+                      const SizedBox(height: 8),
+                      Text(texto, style: const TextStyle(color: HH.primTexto, fontWeight: FontWeight.w700)),
+                      const Text('Galeria ou câmera', style: TextStyle(color: HH.suave, fontSize: 12)),
+                    ]),
+                  )
+                : Stack(key: ValueKey(foto), children: [
+                    Foto(foto!, height: altura, width: double.infinity, raio: HH.raio),
+                    Positioned(
+                      right: 10, bottom: 10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(color: Colors.black.withAlpha(150), borderRadius: BorderRadius.circular(999)),
+                        child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.edit_outlined, color: Colors.white, size: 16),
+                          SizedBox(width: 6),
+                          Text('Trocar foto', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+                        ]),
+                      ),
+                    ),
+                  ]),
+          ),
+        ),
+      );
+}
+
+/// Entrada suave (fade + subida) com atraso, para listas.
+class Entrar extends StatelessWidget {
+  final Widget child;
+  final int atraso;
+  const Entrar({required this.child, this.atraso = 0});
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: Duration(milliseconds: 380 + atraso),
+        curve: Interval(atraso / (380 + atraso), 1, curve: Curves.easeOutCubic),
+        builder: (_, v, c) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, (1 - v) * 16), child: c)),
+        child: child,
+      );
+}
+
+/// Aperto do botão (encolhe um pouco ao tocar).
+class Apertar extends StatefulWidget {
+  final Widget child;
+  final bool ativo;
+  const Apertar({required this.child, this.ativo = true});
+  @override
+  State<Apertar> createState() => _ApertarState();
+}
+
+class _ApertarState extends State<Apertar> {
+  bool baixo = false;
+  @override
+  Widget build(BuildContext context) => Listener(
+        onPointerDown: widget.ativo ? (_) => setState(() => baixo = true) : null,
+        onPointerUp: (_) => setState(() => baixo = false),
+        onPointerCancel: (_) => setState(() => baixo = false),
+        child: AnimatedScale(scale: baixo ? 0.96 : 1, duration: const Duration(milliseconds: 110), child: widget.child),
+      );
+}
+
+/// Confete caindo (comemoração).
+class Confete extends StatefulWidget {
+  const Confete();
+  @override
+  State<Confete> createState() => _ConfeteState();
+}
+
+class _ConfeteState extends State<Confete> with SingleTickerProviderStateMixin {
+  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600))..forward();
+  final pecas = List.generate(46, (i) {
+    final r = math.Random(i * 7 + 3);
+    return [r.nextDouble(), r.nextDouble() * 0.4, 0.5 + r.nextDouble(), r.nextDouble() * 6, r.nextInt(4).toDouble()];
+  });
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: AnimatedBuilder(animation: c, builder: (_, __) => CustomPaint(size: Size.infinite, painter: _ConfetePintor(c.value, pecas))),
+      );
+}
+
+class _ConfetePintor extends CustomPainter {
+  final double t;
+  final List<List<double>> pecas;
+  _ConfetePintor(this.t, this.pecas);
+  static const cores = [HH.prim, HH.destaque, HH.venda, Color(0xFFB9AEFF)];
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final p in pecas) {
+      final prog = ((t - p[1]) / (1 - p[1])).clamp(0.0, 1.0);
+      if (prog <= 0) continue;
+      final x = p[0] * size.width + math.sin(prog * 8 + p[3]) * 18;
+      final y = -20 + prog * (size.height + 40) * p[2];
+      final paint = Paint()..color = cores[p[4].toInt()].withAlpha(((1 - prog * 0.6) * 255).round());
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(prog * 10 + p[3]);
+      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-4, -7, 8, 14), const Radius.circular(2)), paint);
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ConfetePintor old) => old.t != t;
+}
+
+void vibrar() => HapticFeedback.lightImpact();

@@ -110,6 +110,17 @@ class AppState extends ChangeNotifier {
   double economizado = 160;
   int horasLivres = 3;
 
+  // Fotos enviadas pela usuária (caminhos no celular)
+  String? fotoPerfil;
+  String? fotoCapa;
+  List<Map<String, dynamic>> portfolio = [
+    {'f': 'assets/images/doces.jpg', 't': 'Kit de 50 doces', 'v': 120},
+    {'f': 'assets/images/bolo.jpg', 't': 'Bolo de festa (2 kg)', 'v': 207},
+  ];
+  List<Map<String, dynamic>> anuncios = [
+    {'f': 'assets/images/doces.jpg', 't': 'Kit de 50 doces para evento', 'q': 'fotos para o cardápio', 'v': 250.0, 'troca': true},
+  ];
+
   // Acessibilidade
   double escalaTexto = 1.0;
   bool altoContraste = false;
@@ -215,6 +226,7 @@ class AppState extends ChangeNotifier {
         'conv': conversas.map((c) => c.toJson()).toList(),
         'caixa': caixa.map((l) => l.toJson()).toList(),
         'vendas': vendas.map((v) => v.toJson()).toList(),
+        'fp': fotoPerfil, 'fc': fotoCapa, 'port': portfolio, 'anu': anuncios,
         'si': superInteresses, 'sgd': seguindo.toList(), 'den': denuncias,
       };
 
@@ -230,6 +242,10 @@ class AppState extends ChangeNotifier {
     conversas = (j['conv'] as List).map((e) => Conversa.fromJson(Map<String, dynamic>.from(e))).toList();
     caixa = (j['caixa'] as List).map((e) => Lancamento.fromJson(Map<String, dynamic>.from(e))).toList();
     vendas = (j['vendas'] as List).map((e) => VendaReg.fromJson(Map<String, dynamic>.from(e))).toList();
+    fotoPerfil = j['fp'];
+    fotoCapa = j['fc'];
+    if (j['port'] != null) portfolio = (j['port'] as List).map((e) => Map<String, dynamic>.from(e)).toList();
+    if (j['anu'] != null) anuncios = (j['anu'] as List).map((e) => Map<String, dynamic>.from(e)).toList();
     superInteresses = j['si']; seguindo = Set<String>.from(j['sgd']); denuncias = List<String>.from(j['den']);
   }
 
@@ -371,6 +387,17 @@ class AppState extends ChangeNotifier {
     lancar('Venda: ${v.item.toLowerCase()}', v.valor, TipoLanc.venda, detalhe: 'HerHub');
     lancar('Taxa HerHub ${(calc.percentual * 100).round()}%', -calc.taxa, TipoLanc.taxa, detalhe: '${reais(calc.ongs)} para ONGs');
     doadoOngs += calc.ongs;
+    salvar();
+  }
+
+  // ---------- Fotos ----------
+  void adicionarTrabalho(String foto, String titulo) {
+    portfolio.insert(0, {'f': foto, 't': titulo, 'v': 0});
+    salvar();
+  }
+
+  void adicionarAnuncio({required String? foto, required String titulo, required String trocaPor, required double valor, required bool troca}) {
+    anuncios.insert(0, {'f': foto ?? 'assets/images/doces.jpg', 't': titulo, 'q': trocaPor, 'v': valor, 'troca': troca});
     salvar();
   }
 
