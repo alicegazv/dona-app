@@ -206,7 +206,7 @@ class Foto extends StatelessWidget {
   final IconData iconeVazio;
   final Color corVazio;
   final String? descricao;
-  const Foto(this.asset, {this.width, this.height, this.raio = 0, this.iconeVazio = Icons.image_outlined, this.corVazio = HH.primClara, this.descricao});
+  const Foto(this.asset, {super.key, this.width, this.height, this.raio = 0, this.iconeVazio = Icons.image_outlined, this.corVazio = HH.primClara, this.descricao});
 
   @override
   Widget build(BuildContext context) {

@@ -115,6 +115,26 @@ class Dados {
   static Parceira parceira(String id) => parceiras.firstWhere((p) => p.id == id);
   static Oferta oferta(String id) => ofertas.firstWhere((o) => o.id == id);
 
+  /// Categorias de serviço para o cadastro e o perfil.
+  static const areas = <List<Object>>[
+    ['Alimentação', Icons.cake_outlined],
+    ['Fotografia', Icons.photo_camera_outlined],
+    ['Costura', Icons.content_cut],
+    ['Beleza', Icons.auto_awesome_outlined],
+    ['Redes sociais', Icons.phone_iphone],
+    ['Artesanato', Icons.palette_outlined],
+    ['Moda e brechó', Icons.checkroom_outlined],
+    ['Limpeza', Icons.cleaning_services_outlined],
+    ['Aulas e reforço', Icons.menu_book_outlined],
+    ['Cuidados', Icons.favorite_border_rounded],
+    ['Consertos', Icons.build_outlined],
+    ['Eventos e decoração', Icons.celebration_outlined],
+    ['Saúde e bem-estar', Icons.spa_outlined],
+    ['Design e marca', Icons.brush_outlined],
+    ['Transporte e entrega', Icons.local_shipping_outlined],
+    ['Outro', Icons.more_horiz],
+  ];
+
   static const instituicoes = ['Rede Empreende DF', 'Sebrae Mulher DF', 'IFB Incubadora', 'Banco do Povo DF'];
   static const dominios = {
     'Rede Empreende DF': 'redeempreende.org.br',

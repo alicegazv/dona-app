@@ -99,6 +99,8 @@ class VendaReg {
 class AppState extends ChangeNotifier {
   // Conta e empresa (começa vazia: a usuária preenche no cadastro)
   bool cadastrada = false;
+  bool logado = false;
+  String senhaHash = '';
   String nome = '';
   String negocio = '';
   String area = 'Alimentação';
@@ -241,7 +243,7 @@ class AppState extends ChangeNotifier {
   }
 
   Map<String, dynamic> _paraJson() => {
-        'cad': cadastrada, 'nome': nome, 'neg': negocio, 'area': area, 'email': email, 'cel': celular, 'inst': instituicao, 'modo': modoNegociar,
+        'cad': cadastrada, 'log': logado, 'sh': senhaHash, 'nome': nome, 'neg': negocio, 'area': area, 'email': email, 'cel': celular, 'inst': instituicao, 'modo': modoNegociar,
         'bio': bio, 'arr': arroba, 'bai': bairro, 'pro': pro, 'pts': pontos, 'seg': seguidoras, 'hl': horasLivres, 'sobra': sobraMensal,
         'au': audio, 'esc': escalaTexto, 'ac': altoContraste, 'lt': lerTelas, 'lm': lerMensagens, 'vel': velocidade,
         'vc': valorCredito, 'mc': mesesCredito, 'ens': ensaio,
@@ -257,6 +259,8 @@ class AppState extends ChangeNotifier {
 
   void _deJson(Map<String, dynamic> j) {
     cadastrada = j['cad'] ?? false;
+    logado = j['log'] ?? false;
+    senhaHash = j['sh'] ?? '';
     nome = j['nome'] ?? ''; negocio = j['neg'] ?? ''; area = j['area'] ?? 'Alimentação'; email = j['email'] ?? ''; celular = j['cel'] ?? '';
     instituicao = j['inst'] ?? 'Rede Empreende DF'; modoNegociar = j['modo'] ?? 'Os dois';
     bio = j['bio'] ?? ''; arroba = j['arr'] ?? ''; bairro = j['bai'] ?? '';
@@ -291,9 +295,38 @@ class AppState extends ChangeNotifier {
     salvar();
   }
 
+  /// Senha guardada como resumo (não fica em texto puro no celular).
+  static String resumo(String senha) {
+    var h = 0x811C9DC5;
+    for (final c in utf8.encode('dona:$senha')) {
+      h ^= c;
+      h = (h * 0x01000193) & 0xFFFFFFFF;
+    }
+    return h.toRadixString(16);
+  }
+
+  void definirSenha(String senha) => senhaHash = resumo(senha);
+
+  /// Entrar com e-mail (ou celular) e senha.
+  bool entrar(String login, String senha) {
+    final l = login.trim().toLowerCase();
+    final ok = cadastrada && senhaHash.isNotEmpty && resumo(senha) == senhaHash && (l == email.trim().toLowerCase() || l.replaceAll(RegExp(r'\D'), '') == celular.replaceAll(RegExp(r'\D'), '') && l.replaceAll(RegExp(r'\D'), '').isNotEmpty);
+    if (ok) {
+      logado = true;
+      salvar();
+    }
+    return ok;
+  }
+
+  void sair() {
+    logado = false;
+    salvar();
+  }
+
   /// Cadastro concluído: vínculo verificado (+20) e termo aceito (+10).
   void concluirCadastro() {
     cadastrada = true;
+    logado = true;
     if (pontos < 30) pontos = 30;
     salvar();
   }

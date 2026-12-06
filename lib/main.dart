@@ -27,12 +27,22 @@ class DonaApp extends StatelessWidget {
       builder: (context, child) {
         final mq = MediaQuery.of(context);
         final sistema = mq.textScaler.scale(1);
-        return MediaQuery(
-          data: mq.copyWith(textScaler: TextScaler.linear((sistema * st.escalaTexto).clamp(1.0, 2.0).toDouble())),
+        Widget tela = MediaQuery(
+          data: mq.copyWith(textScaler: TextScaler.linear((sistema * st.escalaTexto).clamp(1.0, 2.0).toDouble()), boldText: st.altoContraste || mq.boldText),
           child: child!,
         );
+        if (st.altoContraste) {
+          // Alto contraste: escurece os textos cinza e clareia os fundos claros em todo o app.
+          const c = 1.55;
+          const t = (1 - c) * 128;
+          tela = ColorFiltered(
+            colorFilter: const ColorFilter.matrix(<double>[c, 0, 0, 0, t, 0, c, 0, 0, t, 0, 0, c, 0, t, 0, 0, 0, 1, 0]),
+            child: tela,
+          );
+        }
+        return tela;
       },
-      home: st.cadastrada ? const Shell() : const BoasVindas(),
+      home: st.cadastrada && st.logado ? const Shell() : const BoasVindas(),
     );
   }
 }
