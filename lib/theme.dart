@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 
-/// Cores do HerHub, iguais às variáveis do Figma (coleção "HerHub").
+/// Cores da marca Dona (Rosa Dona, Rosa forte, Rosa claro e Preto).
 class HH {
-  static const prim = Color(0xFFF43F6B);
-  static const primEscura = Color(0xFFC81E4E);
-  static const primClara = Color(0xFFFFF1F3);
-  static const primTexto = Color(0xFFD6204F);
+  static const prim = Color(0xFFF0457A); // Rosa Dona
+  static const primEscura = Color(0xFFC8195A); // Rosa forte
+  static const primClara = Color(0xFFFFF0F4); // fundo rosado suave
+  static const rosaClaro = Color(0xFFFFB8CC); // Rosa claro
+  static const primTexto = Color(0xFFC8195A);
+  static const azul = Color(0xFF2F7BF5); // selo de verificada
   static const destaque = Color(0xFFFFB020);
   static const venda = Color(0xFF0E9F6E);
   static const vendaClara = Color(0xFFE3F6EE);
   static const erro = Color(0xFFD92D45);
-  static const texto = Color(0xFF1F1A1D);
+  static const texto = Color(0xFF141414);
   static const suave = Color(0xFF6E6469);
   static const borda = Color(0xFFEFE6E9);
   static const fundo = Color(0xFFFAF7F8);
@@ -28,6 +30,7 @@ ThemeData herhubTheme({bool altoContraste = false}) {
   final prim = altoContraste ? HH.primEscura : HH.prim;
   final base = ThemeData(
     useMaterial3: true,
+    fontFamily: 'Helvetica',
     colorScheme: ColorScheme.fromSeed(
       seedColor: prim,
       primary: prim,

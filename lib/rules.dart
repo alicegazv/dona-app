@@ -1,5 +1,5 @@
-/// Regras oficiais da plataforma HerHub (v2, dez/2026).
-/// Mesmas regras do plugin "HerHub Contábil".
+/// Regras oficiais da plataforma Dona (v2, dez/2026).
+/// Mesmas regras do plugin "Dona Contábil".
 class Regras {
   static const taxaGratis = 0.07;
   static const taxaPro = 0.05;

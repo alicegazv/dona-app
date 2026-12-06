@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'data.dart';
 import 'rules.dart';
 
 enum StatusProposta { aguardando, aceita, recusada, cancelada }
@@ -96,32 +97,32 @@ class VendaReg {
 
 /// Estado do app, salvo no próprio celular (armazenamento local).
 class AppState extends ChangeNotifier {
-  // Conta e empresa
+  // Conta e empresa (começa vazia: a usuária preenche no cadastro)
   bool cadastrada = false;
-  String nome = 'Marli Souza';
-  String negocio = 'Doce Encanto';
+  String nome = '';
+  String negocio = '';
   String area = 'Alimentação';
-  String email = 'marli@exemplo.com';
+  String email = '';
+  String celular = '';
   String instituicao = 'Rede Empreende DF';
   String modoNegociar = 'Os dois';
+  String bio = '';
+  String arroba = '';
+  String bairro = '';
   bool pro = false;
-  int pontos = 60;
-  int seguidoras = 43;
-  double economizado = 160;
-  int horasLivres = 3;
+  int pontos = 0;
+  int seguidoras = 0;
+  int horasLivres = 10;
+  double sobraMensal = 0; // quanto sobra por mês no negócio (informado pela usuária)
 
   // Fotos enviadas pela usuária (caminhos no celular)
   String? fotoPerfil;
   String? fotoCapa;
-  List<Map<String, dynamic>> portfolio = [
-    {'f': 'assets/images/doces.jpg', 't': 'Kit de 50 doces', 'v': 120},
-    {'f': 'assets/images/bolo.jpg', 't': 'Bolo de festa (2 kg)', 'v': 207},
-  ];
-  List<Map<String, dynamic>> anuncios = [
-    {'f': 'assets/images/doces.jpg', 't': 'Kit de 50 doces para evento', 'q': 'fotos para o cardápio', 'v': 250.0, 'troca': true},
-  ];
+  List<Map<String, dynamic>> portfolio = [];
+  List<Map<String, dynamic>> anuncios = [];
 
   // Acessibilidade
+  bool audio = false; // botões de ouvir só aparecem quando ligado
   double escalaTexto = 1.0;
   bool altoContraste = false;
   bool lerTelas = false;
@@ -131,36 +132,80 @@ class AppState extends ChangeNotifier {
   // Crédito
   double valorCredito = 1500;
   int mesesCredito = 10;
-  List<int> ensaio = [44, 44, -1, -1]; // valor guardado por semana; -1 = não registrado; 0 = não conseguiu
+  List<int> ensaio = [-1, -1, -1, -1]; // valor guardado por semana; -1 = não registrado; 0 = não conseguiu
 
   // Cursos e selos
-  Set<String> cursosConcluidos = {'golpes', 'pix'};
+  Set<String> cursosConcluidos = {};
   int quizSeguranca = -1; // acertos no mini-curso (-1 = não fez)
-  Set<String> selos = {'rede10', 'embaixadora', 'bem', 'contas'};
-  String votoOng = 'Casa de acolhida para mulheres';
+  Set<String> selos = {};
+  String votoOng = '';
   bool votou = false;
-  double doadoOngs = 10.01;
+  double doadoOngs = 0;
+  int indicadas = 0;
 
   // Negócios
   List<Proposta> propostas = [];
   List<Conversa> conversas = [];
   List<Lancamento> caixa = [];
   List<VendaReg> vendas = [];
+  List<double> avaliacoesRecebidas = [];
   int superInteresses = 1;
   Set<String> seguindo = {};
-  List<String> denuncias = ['bia'];
+  List<String> denuncias = [];
 
   SharedPreferences? _prefs;
-  static const _chave = 'herhub_estado_v1';
+  static const _chave = 'dona_estado_v2';
 
-  bool get temSeguranca => quizSeguranca >= 4 || selos.contains('seguranca');
+  // ---------- Critérios calculados ----------
   String get nivel => Regras.nivel(pontos);
-  String get primeiroNome => nome.split(' ').first;
+  String get primeiroNome => nome.trim().isEmpty ? 'você' : nome.trim().split(' ').first;
+  String get nomeNegocio => negocio.trim().isEmpty ? 'Meu negócio' : negocio.trim();
   double get taxaAtual => pro ? Regras.taxaPro : Regras.taxaGratis;
-  int indicadorFinanceiro = 870; // saúde financeira (0 a 1000)
-  double notaMedia = 4.6;
-  int get qtdSelos => selos.length + (temSeguranca && !selos.contains('seguranca') ? 1 : 0);
+  int get combinados => conversas.where((c) => c.confirmada).length;
+  double get economizado => caixa.where((l) => l.tipo == TipoLanc.troca && !l.estornado).fold(0.0, (a, l) => a + l.valor);
+  double get notaMedia => avaliacoesRecebidas.isEmpty ? 0 : avaliacoesRecebidas.reduce((a, b) => a + b) / avaliacoesRecebidas.length;
+  bool get temSeguranca => quizSeguranca >= 4;
+  int get mesesComLancamento {
+    final hoje = DateTime.now();
+    var n = 0;
+    for (var k = 0; k < 6; k++) {
+      final m = DateTime(hoje.year, hoje.month - k);
+      if (caixa.any((l) => l.data.year == m.year && l.data.month == m.month)) {
+        n++;
+      } else {
+        break;
+      }
+    }
+    return n;
+  }
+
+  /// Selos pelos critérios oficiais.
+  Map<String, bool> get selosConquistados => {
+        'seguranca': temSeguranca,
+        'rede10': combinados >= 10,
+        'embaixadora': indicadas >= 10,
+        'bem': avaliacoesRecebidas.length >= 5 && notaMedia >= 4.5,
+        'contas': mesesComLancamento >= 6,
+        'apoiadora': doadoOngs + creditosDoados >= 20,
+      };
+  int get qtdSelos => selosConquistados.values.where((v) => v).length;
+  double get creditosDoados => caixa.where((l) => l.tipo == TipoLanc.troca && !l.estornado).fold(0.0, (a, l) => a + l.valor * Regras.trocaOngs);
+
+  /// Indicador de saúde financeira (0 a 1000): caixa em dia, vendas liberadas, ensaio e cursos.
+  int get indicadorFinanceiro {
+    var v = 0;
+    v += min(300, mesesComLancamento * 50);
+    v += min(200, caixa.length * 10);
+    v += min(150, vendas.where((x) => x.status == StatusVenda.liberado).length * 30);
+    v += ensaio.where((e) => e > 0).length * 50;
+    v += min(150, cursosConcluidos.length * 20);
+    return min(1000, v);
+  }
+
   int get destaque => Regras.destaque(indicador: indicadorFinanceiro, selos: qtdSelos, nota: notaMedia);
+  String get codigoPassaporte => 'PC-${((nome + email + negocio).hashCode.abs() % 1679616).toRadixString(36).toUpperCase().padLeft(4, 'K')}';
+  bool get ensaioConcluido => ensaio.where((e) => e >= 0).length >= 4 && ensaio.where((e) => e > 0).length >= 3;
+  int get passoCredito => ensaioConcluido ? 3 : (pontos >= 30 ? 2 : 1);
 
   Future<void> carregar() async {
     _prefs = await SharedPreferences.getInstance();
@@ -177,76 +222,59 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Só as outras pessoas (fictícias) aparecem com movimento; a conta da usuária começa limpa.
   void _semear() {
-    final hoje = DateTime.now();
     propostas = [
       Proposta(
-        id: 'p-elis', parceiraId: 'elis', recebida: true, ofereco: 'Kit de doces', recebo: 'Maquiagem para fotos', valor: 150,
-        mensagem: 'Oi, Marli! Faço a maquiagem das modelos para as fotos do seu cardápio. Em troca, queria um kit de doces para a minha cliente.',
+        id: 'p-elis', parceiraId: 'elis', recebida: true, ofereco: 'Um produto ou serviço seu', recebo: 'Maquiagem para fotos', valor: 150,
+        mensagem: 'Oi! Vi seu perfil na Dona. Faço maquiagem para as fotos do seu negócio. Topa trocar por algo que você faz?',
         quando: 'Sáb, 14/12 · 9h',
       ),
     ];
     conversas = [
-      Conversa(parceiraId: 'carla', titulo: 'Troca: aventais com a sua marca (vale R\$ 160) pelo seu kit de doces', codigo: 'HH-7K2P', confirmada: true, ultima: 'Combinado!', mensagens: [
-        Mensagem(false, 'Oi! Topa trocar? Eu faço os aventais e preciso de doces para a inauguração.'),
-        Mensagem(true, 'Topo a troca! Entrego no sábado.'),
-        Mensagem(false, 'Combinado!'),
-      ]),
-      Conversa(parceiraId: 'ana', titulo: 'Troca: ensaio de fotos para cardápio pelo kit de doces', codigo: '', ultima: 'Oi! Topa trocar? Eu faço o ensaio...', mensagens: [
-        Mensagem(false, 'Oi! Topa trocar? Eu faço o ensaio de fotos do seu cardápio e preciso de doces para um evento.'),
-      ]),
-      Conversa(parceiraId: 'bia', titulo: 'Venda: gestão de Instagram por 1 mês · R\$ 180', codigo: '', ultima: 'Aceita 50% de sinal?', mensagens: [
-        Mensagem(false, 'Oi, Marli! Faço a gestão do seu Instagram por 1 mês. Aceita 50% de sinal?'),
+      Conversa(parceiraId: 'ana', titulo: 'Troca: ensaio de fotos para cardápio', codigo: '', ultima: 'Oi! Topa trocar? Faço um ensaio...', mensagens: [
+        Mensagem(false, 'Oi! Topa trocar? Faço um ensaio de fotos para o seu negócio e preciso de doces para um evento.'),
       ]),
     ];
-    caixa = [
-      Lancamento(id: 'l1', descricao: 'Venda: kit 30 brigadeiros', detalhe: 'HerHub', valor: 95, data: DateTime(hoje.year, 12, 5), tipo: TipoLanc.venda),
-      Lancamento(id: 'l2', descricao: 'Taxa HerHub 7%', detalhe: 'R\$ 1,33 para ONGs', valor: -6.65, data: DateTime(hoje.year, 12, 5), tipo: TipoLanc.taxa),
-      Lancamento(id: 'l3', descricao: 'Ingredientes', detalhe: 'cartão', valor: -180, data: DateTime(hoje.year, 12, 3), tipo: TipoLanc.despesa),
-      Lancamento(id: 'l4', descricao: 'Embalagens', detalhe: 'Pix', valor: -900, data: DateTime(hoje.year, 12, 2), tipo: TipoLanc.despesa, estornado: true),
-      Lancamento(id: 'l5', descricao: 'Estorno: valor digitado errado', detalhe: 'corrige "Embalagens"', valor: 900, data: DateTime(hoje.year, 12, 2), tipo: TipoLanc.estorno),
-      Lancamento(id: 'l6', descricao: 'Troca com Carla (aventais)', detalhe: 'troca', valor: 160, data: DateTime(hoje.year, 12, 1), tipo: TipoLanc.troca),
-    ];
-    vendas = [
-      VendaReg(id: 'v1', item: 'Kit de 50 doces', cliente: 'Ana', valor: 200, data: hoje),
-      VendaReg(id: 'v2', item: 'Bolo de aniversário', cliente: 'Paula', valor: 180, data: hoje.subtract(const Duration(days: 2))),
-      VendaReg(id: 'v3', item: 'Kit 30 brigadeiros', cliente: 'Rita', valor: 95, data: hoje.subtract(const Duration(days: 12)), status: StatusVenda.liberado),
-      VendaReg(id: 'v4', item: 'Docinhos festa junina', cliente: 'Escola Arco-Íris', valor: 240, data: hoje.subtract(const Duration(days: 20)), status: StatusVenda.liberado),
-      VendaReg(id: 'v5', item: 'Bolo de pote (10)', cliente: 'Bia', valor: 60, data: hoje.subtract(const Duration(days: 25)), status: StatusVenda.devolvido),
-    ];
+    caixa = [];
+    vendas = [];
   }
 
   Map<String, dynamic> _paraJson() => {
-        'cad': cadastrada, 'nome': nome, 'neg': negocio, 'area': area, 'email': email, 'inst': instituicao, 'modo': modoNegociar,
-        'pro': pro, 'pts': pontos, 'seg': seguidoras, 'eco': economizado, 'hl': horasLivres,
-        'esc': escalaTexto, 'ac': altoContraste, 'lt': lerTelas, 'lm': lerMensagens, 'vel': velocidade,
+        'cad': cadastrada, 'nome': nome, 'neg': negocio, 'area': area, 'email': email, 'cel': celular, 'inst': instituicao, 'modo': modoNegociar,
+        'bio': bio, 'arr': arroba, 'bai': bairro, 'pro': pro, 'pts': pontos, 'seg': seguidoras, 'hl': horasLivres, 'sobra': sobraMensal,
+        'au': audio, 'esc': escalaTexto, 'ac': altoContraste, 'lt': lerTelas, 'lm': lerMensagens, 'vel': velocidade,
         'vc': valorCredito, 'mc': mesesCredito, 'ens': ensaio,
-        'cur': cursosConcluidos.toList(), 'quiz': quizSeguranca, 'selos': selos.toList(), 'voto': votoOng, 'votou': votou, 'doado': doadoOngs,
+        'cur': cursosConcluidos.toList(), 'quiz': quizSeguranca, 'selos': selos.toList(), 'voto': votoOng, 'votou': votou, 'doado': doadoOngs, 'ind': indicadas,
         'props': propostas.map((p) => p.toJson()).toList(),
         'conv': conversas.map((c) => c.toJson()).toList(),
         'caixa': caixa.map((l) => l.toJson()).toList(),
         'vendas': vendas.map((v) => v.toJson()).toList(),
+        'aval': avaliacoesRecebidas,
         'fp': fotoPerfil, 'fc': fotoCapa, 'port': portfolio, 'anu': anuncios,
         'si': superInteresses, 'sgd': seguindo.toList(), 'den': denuncias,
       };
 
   void _deJson(Map<String, dynamic> j) {
     cadastrada = j['cad'] ?? false;
-    nome = j['nome']; negocio = j['neg']; area = j['area']; email = j['email']; instituicao = j['inst']; modoNegociar = j['modo'];
-    pro = j['pro']; pontos = j['pts']; seguidoras = j['seg']; economizado = (j['eco'] as num).toDouble(); horasLivres = j['hl'];
-    escalaTexto = (j['esc'] as num).toDouble(); altoContraste = j['ac']; lerTelas = j['lt']; lerMensagens = j['lm']; velocidade = j['vel'];
-    valorCredito = (j['vc'] as num).toDouble(); mesesCredito = j['mc']; ensaio = List<int>.from(j['ens']);
-    cursosConcluidos = Set<String>.from(j['cur']); quizSeguranca = j['quiz']; selos = Set<String>.from(j['selos']);
-    votoOng = j['voto']; votou = j['votou']; doadoOngs = (j['doado'] as num).toDouble();
-    propostas = (j['props'] as List).map((e) => Proposta.fromJson(Map<String, dynamic>.from(e))).toList();
-    conversas = (j['conv'] as List).map((e) => Conversa.fromJson(Map<String, dynamic>.from(e))).toList();
-    caixa = (j['caixa'] as List).map((e) => Lancamento.fromJson(Map<String, dynamic>.from(e))).toList();
-    vendas = (j['vendas'] as List).map((e) => VendaReg.fromJson(Map<String, dynamic>.from(e))).toList();
+    nome = j['nome'] ?? ''; negocio = j['neg'] ?? ''; area = j['area'] ?? 'Alimentação'; email = j['email'] ?? ''; celular = j['cel'] ?? '';
+    instituicao = j['inst'] ?? 'Rede Empreende DF'; modoNegociar = j['modo'] ?? 'Os dois';
+    bio = j['bio'] ?? ''; arroba = j['arr'] ?? ''; bairro = j['bai'] ?? '';
+    pro = j['pro'] ?? false; pontos = j['pts'] ?? 0; seguidoras = j['seg'] ?? 0; horasLivres = j['hl'] ?? 10; sobraMensal = ((j['sobra'] ?? 0) as num).toDouble();
+    audio = j['au'] ?? false; escalaTexto = ((j['esc'] ?? 1) as num).toDouble(); altoContraste = j['ac'] ?? false; lerTelas = j['lt'] ?? false; lerMensagens = j['lm'] ?? true; velocidade = j['vel'] ?? 1;
+    valorCredito = ((j['vc'] ?? 1500) as num).toDouble(); mesesCredito = j['mc'] ?? 10; ensaio = List<int>.from(j['ens'] ?? [-1, -1, -1, -1]);
+    cursosConcluidos = Set<String>.from(j['cur'] ?? []); quizSeguranca = j['quiz'] ?? -1; selos = Set<String>.from(j['selos'] ?? []);
+    votoOng = j['voto'] ?? ''; votou = j['votou'] ?? false; doadoOngs = ((j['doado'] ?? 0) as num).toDouble(); indicadas = j['ind'] ?? 0;
+    propostas = ((j['props'] ?? []) as List).map((e) => Proposta.fromJson(Map<String, dynamic>.from(e))).toList();
+    conversas = ((j['conv'] ?? []) as List).map((e) => Conversa.fromJson(Map<String, dynamic>.from(e))).toList();
+    caixa = ((j['caixa'] ?? []) as List).map((e) => Lancamento.fromJson(Map<String, dynamic>.from(e))).toList();
+    vendas = ((j['vendas'] ?? []) as List).map((e) => VendaReg.fromJson(Map<String, dynamic>.from(e))).toList();
+    avaliacoesRecebidas = ((j['aval'] ?? []) as List).map((e) => (e as num).toDouble()).toList();
     fotoPerfil = j['fp'];
     fotoCapa = j['fc'];
-    if (j['port'] != null) portfolio = (j['port'] as List).map((e) => Map<String, dynamic>.from(e)).toList();
-    if (j['anu'] != null) anuncios = (j['anu'] as List).map((e) => Map<String, dynamic>.from(e)).toList();
-    superInteresses = j['si']; seguindo = Set<String>.from(j['sgd']); denuncias = List<String>.from(j['den']);
+    portfolio = ((j['port'] ?? []) as List).map((e) => Map<String, dynamic>.from(e)).toList();
+    anuncios = ((j['anu'] ?? []) as List).map((e) => Map<String, dynamic>.from(e)).toList();
+    superInteresses = j['si'] ?? 1; seguindo = Set<String>.from(j['sgd'] ?? []); denuncias = List<String>.from(j['den'] ?? []);
   }
 
   void salvar() {
@@ -254,12 +282,19 @@ class AppState extends ChangeNotifier {
     _prefs?.setString(_chave, jsonEncode(_paraJson()));
   }
 
-  Future<void> recomecarDemonstracao() async {
+  /// Apaga tudo e volta para a tela de boas-vindas.
+  Future<void> excluirConta() async {
     await _prefs?.remove(_chave);
     final novo = AppState();
     novo._semear();
     _deJson(novo._paraJson());
-    cadastrada = false;
+    salvar();
+  }
+
+  /// Cadastro concluído: vínculo verificado (+20) e termo aceito (+10).
+  void concluirCadastro() {
+    cadastrada = true;
+    if (pontos < 30) pontos = 30;
     salvar();
   }
 
@@ -281,8 +316,8 @@ class AppState extends ChangeNotifier {
   /// A parceira aceitou a proposta enviada pela Marli.
   Conversa propostaAceitaPelaParceira(Proposta p, String nomeParceira) {
     p.status = StatusProposta.aceita;
-    p.codigo = novoCodigo('HH');
-    final c = _abrirConversa(p, 'Troca: ${p.recebo.toLowerCase()} pelo seu ${p.ofereco.toLowerCase()}', [
+    p.codigo = novoCodigo('DN');
+    final c = _abrirConversa(p, 'Troca: ${p.recebo} · você oferece: ${p.ofereco.toLowerCase()}', [
       if (p.mensagem.isNotEmpty) Mensagem(true, p.mensagem),
       Mensagem(false, 'Topo! Vamos combinar o dia?'),
     ]);
@@ -305,8 +340,8 @@ class AppState extends ChangeNotifier {
   /// A Marli aceitou uma proposta recebida.
   Conversa aceitarRecebida(Proposta p) {
     p.status = StatusProposta.aceita;
-    p.codigo = novoCodigo('HH');
-    final c = _abrirConversa(p, 'Troca: ${p.recebo.toLowerCase()} pelo seu ${p.ofereco.toLowerCase()}', [
+    p.codigo = novoCodigo('DN');
+    final c = _abrirConversa(p, 'Troca: ${p.recebo} · você oferece: ${p.ofereco.toLowerCase()}', [
       Mensagem(false, p.mensagem),
       Mensagem(true, 'Aceito! Combinado para ${p.quando}.'),
     ]);
@@ -343,9 +378,22 @@ class AppState extends ChangeNotifier {
   }
 
   void confirmarCombinado(Conversa c) {
-    if (c.codigo.isEmpty) c.codigo = novoCodigo('HH');
+    if (c.codigo.isEmpty) c.codigo = novoCodigo('DN');
     c.confirmada = true;
     c.mensagens.add(Mensagem(false, 'Confirmado do meu lado também!'));
+    // A troca entra no caixa (conta no faturamento do MEI) e no que ela economizou.
+    final p = Dados.parceira(c.parceiraId);
+    final valor = Dados.ofertas.firstWhere((o) => o.parceiraId == p.id).valor;
+    caixa.insert(0, Lancamento(id: 'l${DateTime.now().millisecondsSinceEpoch}', descricao: 'Troca com ${p.primeiroNome}', detalhe: 'troca · ${c.codigo}', valor: valor, data: DateTime.now(), tipo: TipoLanc.troca));
+    horasLivres = max(0, horasLivres - 2);
+    pontos = min(100, pontos + 5);
+    salvar();
+  }
+
+  /// Quem avalia costuma ser avaliada de volta: a parceira avalia a usuária.
+  void avaliar(Conversa c) {
+    c.avaliada = true;
+    avaliacoesRecebidas.add(5);
     salvar();
   }
 
@@ -365,7 +413,11 @@ class AppState extends ChangeNotifier {
     salvar();
   }
 
-  double get faturamentoAno => 10275 + caixa.where((l) => l.data.isAfter(DateTime(DateTime.now().year, 12, 5)) && (l.tipo == TipoLanc.venda || l.tipo == TipoLanc.troca)).fold(0.0, (a, l) => a + l.valor);
+  /// Faturamento do ano para o MEI: vendas + trocas (estornos descontam).
+  double get faturamentoAno {
+    final ano = DateTime.now().year;
+    return caixa.where((l) => l.data.year == ano && (l.tipo == TipoLanc.venda || l.tipo == TipoLanc.troca)).fold(0.0, (a, l) => a + (l.estornado ? 0 : l.valor));
+  }
 
   // ---------- Vendas ----------
   VendaReg registrarVenda(String item, String cliente, double valor) {
@@ -384,8 +436,8 @@ class AppState extends ChangeNotifier {
   void liberar(VendaReg v) {
     v.status = StatusVenda.liberado;
     final calc = Regras.calcularVenda(v.valor, pro: pro);
-    lancar('Venda: ${v.item.toLowerCase()}', v.valor, TipoLanc.venda, detalhe: 'HerHub');
-    lancar('Taxa HerHub ${(calc.percentual * 100).round()}%', -calc.taxa, TipoLanc.taxa, detalhe: '${reais(calc.ongs)} para ONGs');
+    lancar('Venda: ${v.item.toLowerCase()}', v.valor, TipoLanc.venda, detalhe: 'Dona');
+    lancar('Taxa Dona ${(calc.percentual * 100).round()}%', -calc.taxa, TipoLanc.taxa, detalhe: '${reais(calc.ongs)} para ONGs');
     doadoOngs += calc.ongs;
     salvar();
   }

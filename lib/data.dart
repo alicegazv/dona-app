@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 /// Fotos: coloque os arquivos em assets/images/ com estes nomes.
 /// Se a foto não existir, o app mostra iniciais ou um ícone no lugar.
 class Fotos {
-  static const marli = 'assets/images/marli.jpg';
   static const carla = 'assets/images/carla.jpg';
   static const ana = 'assets/images/ana.jpg';
   static const bia = 'assets/images/bia.jpg';

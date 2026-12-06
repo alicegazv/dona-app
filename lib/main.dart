@@ -11,17 +11,17 @@ Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark));
   final state = AppState();
   await state.carregar();
-  runApp(AppScope(state: state, child: const HerHubApp()));
+  runApp(AppScope(state: state, child: const DonaApp()));
 }
 
-class HerHubApp extends StatelessWidget {
-  const HerHubApp({super.key});
+class DonaApp extends StatelessWidget {
+  const DonaApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     final st = AppScope.of(context);
     return MaterialApp(
-      title: 'HerHub',
+      title: 'Dona',
       debugShowCheckedModeBanner: false,
       theme: herhubTheme(altoContraste: st.altoContraste),
       builder: (context, child) {

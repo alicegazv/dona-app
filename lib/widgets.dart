@@ -11,23 +11,100 @@ import 'data.dart';
 import 'state.dart';
 import 'theme.dart';
 
-/// Leitura em voz alta (acessibilidade).
+/// Leitura em voz alta (acessibilidade). Só aparece quando a usuária liga o áudio.
 class Voz {
   static final FlutterTts _tts = FlutterTts();
   static bool _pronta = false;
+  static final falando = ValueNotifier<bool>(false);
+
+  static Future<void> _preparar() async {
+    if (_pronta) return;
+    await _tts.setLanguage('pt-BR');
+    _tts.setStartHandler(() => falando.value = true);
+    _tts.setCompletionHandler(() => falando.value = false);
+    _tts.setCancelHandler(() => falando.value = false);
+    _tts.setErrorHandler((_) => falando.value = false);
+    _pronta = true;
+  }
 
   static Future<void> falar(BuildContext context, String texto) async {
     final st = AppScope.read(context);
-    if (!_pronta) {
-      await _tts.setLanguage('pt-BR');
-      _pronta = true;
-    }
+    await _preparar();
     await _tts.setSpeechRate([0.35, 0.5, 0.65][st.velocidade]);
     await _tts.stop();
+    falando.value = true;
     await _tts.speak(texto);
   }
 
-  static Future<void> parar() => _tts.stop();
+  static Future<void> parar() async {
+    falando.value = false;
+    await _tts.stop();
+  }
+}
+
+/// Botão de ouvir: vira "Parar" enquanto fala. Some se o áudio estiver desligado.
+class BotaoOuvir extends StatelessWidget {
+  final String texto;
+  const BotaoOuvir(this.texto);
+  @override
+  Widget build(BuildContext context) {
+    final st = AppScope.of(context);
+    if (!st.audio) return const SizedBox.shrink();
+    return ValueListenableBuilder<bool>(
+      valueListenable: Voz.falando,
+      builder: (_, f, __) => Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: BotaoIcone(
+          f ? Icons.stop_rounded : Icons.volume_up_outlined,
+          rotulo: f ? 'Parar a leitura' : 'Ouvir esta tela',
+          cor: f ? Colors.white : HH.texto,
+          fundo: f ? HH.prim : HH.sup,
+          onTap: () => f ? Voz.parar() : Voz.falar(context, texto),
+        ),
+      ),
+    );
+  }
+}
+
+/// Logo Dona: "d", dois círculos que se encontram (o "o") e "na".
+class DonaLogo extends StatelessWidget {
+  final double tamanho;
+  final Color corTexto;
+  const DonaLogo({this.tamanho = 30, this.corTexto = HH.texto});
+  @override
+  Widget build(BuildContext context) {
+    final estilo = TextStyle(fontFamily: 'Helvetica', fontSize: tamanho, fontWeight: FontWeight.w700, color: corTexto, letterSpacing: -tamanho * 0.04, height: 1);
+    return Semantics(
+      label: 'Dona',
+      child: ExcludeSemantics(
+        child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text('d', style: estilo),
+          Padding(
+            padding: EdgeInsets.only(bottom: tamanho * 0.02, left: tamanho * 0.02, right: tamanho * 0.04),
+            child: CustomPaint(size: Size(tamanho * 0.92, tamanho * 0.56), painter: _CirculosDona()),
+          ),
+          Text('na', style: estilo),
+        ]),
+      ),
+    );
+  }
+}
+
+class _CirculosDona extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.height / 2;
+    final a = Rect.fromCircle(center: Offset(r, r), radius: r);
+    final b = Rect.fromCircle(center: Offset(size.width - r, r), radius: r);
+    final pa = Path()..addOval(a);
+    final pb = Path()..addOval(b);
+    canvas.drawPath(pb, Paint()..color = HH.rosaClaro);
+    canvas.drawPath(pa, Paint()..color = HH.prim);
+    canvas.drawPath(Path.combine(PathOperation.intersect, pa, pb), Paint()..color = HH.primEscura);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 enum TipoBotao { primario, secundario, escuro, contorno }
@@ -248,12 +325,7 @@ class Verificada extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
         label: 'verificada',
-        child: Container(
-          width: tamanho + 8,
-          height: tamanho,
-          decoration: BoxDecoration(color: HH.prim, borderRadius: BorderRadius.circular(8)),
-          child: Icon(Icons.check, color: Colors.white, size: tamanho * 0.75),
-        ),
+        child: Icon(Icons.verified_rounded, color: HH.azul, size: tamanho * 1.15),
       );
 }
 
@@ -301,12 +373,13 @@ class _CabecalhoState extends State<Cabecalho> {
       if (!mounted) return;
       final st = AppScope.read(context);
       final rota = ModalRoute.of(context);
-      if (st.lerTelas && (rota == null || rota.isCurrent)) Voz.falar(context, widget.leitura ?? widget.titulo);
+      if (st.audio && st.lerTelas && (rota == null || rota.isCurrent)) Voz.falar(context, widget.leitura ?? widget.titulo);
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final audio = AppScope.of(context).audio;
     final titleW = Text(widget.titulo, style: Theme.of(context).textTheme.titleLarge, overflow: TextOverflow.ellipsis);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -315,7 +388,7 @@ class _CabecalhoState extends State<Cabecalho> {
         if (widget.voltar) const SizedBox(width: 12),
         Expanded(child: Semantics(header: true, child: widget.centro ? Center(child: titleW) : titleW)),
         ...widget.acoes,
-        BotaoIcone(Icons.volume_up_outlined, rotulo: 'Ouvir esta tela', onTap: () => Voz.falar(context, widget.leitura ?? widget.titulo)),
+        if (audio) BotaoOuvir(widget.leitura ?? widget.titulo) else if (widget.centro && widget.acoes.isEmpty) const SizedBox(width: 44),
       ]),
     );
   }
@@ -604,7 +677,7 @@ class MeuAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final st = AppScope.of(context);
     final ini = st.nome.trim().split(' ').where((p) => p.isNotEmpty).take(2).map((p) => p[0].toUpperCase()).join();
-    return Avatar(foto: st.fotoPerfil ?? Fotos.marli, iniciais: ini.isEmpty ? 'EU' : ini, tamanho: tamanho);
+    return Avatar(foto: st.fotoPerfil, iniciais: ini.isEmpty ? 'EU' : ini, tamanho: tamanho, cor: HH.rosaClaro);
   }
 }
 
