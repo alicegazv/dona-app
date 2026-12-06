@@ -1,0 +1,63 @@
+name: Gerar APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Criar pasta Android (se ainda não existir)
+        run: |
+          if [ ! -d android ]; then
+            flutter create --platforms=android --org br.ifb.herhub --project-name herhub .
+            rm -rf test
+          fi
+
+      - name: Nome do app e permissão de voz
+        run: |
+          python3 - <<'EOF'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          s = s.replace('android:label="herhub"', 'android:label="HerHub"')
+          if 'TTS_SERVICE' not in s:
+              s = s.replace('<application', '<queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>\n    <application', 1)
+          open(p, 'w').write(s)
+          EOF
+
+      - run: flutter pub get
+
+      - run: flutter build apk --release
+
+      - name: Renomear APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk HerHub.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HerHub-apk
+          path: HerHub.apk
+
+      - name: Publicar para baixar no celular
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: HerHub ${{ github.run_number }}
+          body: Baixe o arquivo HerHub.apk no celular e instale.
+          files: HerHub.apk
