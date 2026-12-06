@@ -269,7 +269,7 @@ class Passaporte extends StatelessWidget {
             const SizedBox(height: 4),
             Text('Taxa de exemplo 2,9% ao mês · parcela de ${reaisCurto(parcela.roundToDouble())} em ${st.mesesCredito} meses, o mesmo valor que você já provou que consegue pagar.', style: Theme.of(context).textTheme.bodyMedium),
           ]),
-        ),
+        )
         else
           const Aviso('Para a pré-aprovação, informe no ensaio quanto sobra por mês e escolha uma parcela que use até um terço disso.', icone: Icons.info_outline),
         const Text('Instituição e taxas fictícias. Nada é contratado pelo app.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: HH.suave)),
