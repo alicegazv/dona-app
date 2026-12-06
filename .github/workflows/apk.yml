@@ -36,7 +36,7 @@ jobs:
           python3 - <<'EOF'
           p = 'android/app/src/main/AndroidManifest.xml'
           s = open(p).read()
-          s = s.replace('android:label="herhub"', 'android:label="HerHub"')
+          s = s.replace('android:label="herhub"', 'android:label="Dona"').replace('android:label="HerHub"', 'android:label="Dona"')
           if 'TTS_SERVICE' not in s:
               s = s.replace('<application', '<queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>\n    <application', 1)
           open(p, 'w').write(s)
@@ -52,22 +52,28 @@ jobs:
                       open(g, 'w').write(t)
           EOF
 
+      - name: Ícone do app Dona
+        run: |
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            cp assets/icon/ic_launcher_$d.png android/app/src/main/res/mipmap-$d/ic_launcher.png
+          done
+
       - run: flutter pub get
 
       - run: flutter build apk --release
 
       - name: Renomear APK
-        run: cp build/app/outputs/flutter-apk/app-release.apk HerHub.apk
+        run: cp build/app/outputs/flutter-apk/app-release.apk Dona.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: HerHub-apk
-          path: HerHub.apk
+          name: Dona-apk
+          path: Dona.apk
 
       - name: Publicar para baixar no celular
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: HerHub ${{ github.run_number }}
-          body: Baixe o arquivo HerHub.apk no celular e instale.
-          files: HerHub.apk
+          name: Dona ${{ github.run_number }}
+          body: Baixe o arquivo Dona.apk no celular e instale.
+          files: Dona.apk
