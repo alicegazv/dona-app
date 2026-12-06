@@ -1,5 +1,5 @@
 name: herhub
-description: HerHub - trocas, vendas e crédito justo para empreendedoras (Hackathon Conectadas).
+description: Dona - trocas, vendas e crédito justo para empreendedoras (Hackathon Conectadas).
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -23,3 +23,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+  fonts:
+    - family: Helvetica
+      fonts:
+        - asset: assets/fonts/LiberationSans-Regular.ttf
+        - asset: assets/fonts/LiberationSans-Bold.ttf
+          weight: 700
